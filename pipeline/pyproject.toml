@@ -13,6 +13,7 @@ dependencies = [
   "certifi==2026.11.20",
   "httpx==0.29.0",
   "psycopg[binary]==3.3.9",
+  "pypdf==7.2.0",
   "python-dotenv==1.2.4",
 ]
 

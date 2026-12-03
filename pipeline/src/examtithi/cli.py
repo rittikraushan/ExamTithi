@@ -8,6 +8,9 @@ from collections.abc import Sequence
 
 from examtithi import __version__
 from examtithi.db import DatabaseError, check_connection
+from examtithi.extract_pipeline import DEFAULT_DAILY_LLM_CAP
+from examtithi.extract_pipeline import main as extract_main
+from examtithi.health import main as health_main
 from examtithi.migrate import apply_migrations, default_migrations_dir
 from examtithi.run import main as run_main
 
@@ -67,6 +70,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Source key to run (e.g. pec_notices).",
     )
     run_parser.add_argument(
+        "--all",
+        action="store_true",
+        dest="run_all",
+        help="Run all registered gh_actions sources.",
+    )
+    run_parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Fetch and parse live data without touching the database.",
@@ -75,6 +84,54 @@ def build_parser() -> argparse.ArgumentParser:
         "--list-sources",
         action="store_true",
         help="List registered source keys and exit.",
+    )
+
+    extract_parser = subparsers.add_parser(
+        "extract",
+        help="Extract PDF text and structured fields from pending documents.",
+    )
+    extract_parser.add_argument("--source", help="Filter extraction to one source_key.")
+    extract_parser.add_argument(
+        "--limit",
+        type=int,
+        default=10,
+        help="Max pending documents to process.",
+    )
+    extract_parser.add_argument(
+        "--daily-cap",
+        type=int,
+        default=DEFAULT_DAILY_LLM_CAP,
+        help="Max daily LLM calls before deferring.",
+    )
+    extract_parser.add_argument(
+        "--no-llm",
+        action="store_true",
+        help="Use deterministic no-LLM fallback only.",
+    )
+    extract_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Run extraction without modifying the database.",
+    )
+
+    health_parser = subparsers.add_parser(
+        "health",
+        help="Evaluate scraper_runs health rules and optionally alert on Telegram.",
+    )
+    health_parser.add_argument(
+        "--notify",
+        action="store_true",
+        help="Send a Telegram alert if any health rule triggers.",
+    )
+    health_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Evaluate health rules without sending Telegram alerts.",
+    )
+    health_parser.add_argument(
+        "--fail-on-critical",
+        action="store_true",
+        help="Exit with code 2 when any critical alert is present.",
     )
     return parser
 
@@ -133,11 +190,33 @@ def main(argv: Sequence[str] | None = None) -> int:
         forwarded: list[str] = []
         if args.list_sources:
             forwarded.append("--list-sources")
+        if args.run_all:
+            forwarded.append("--all")
         if args.source:
             forwarded.extend(["--source", args.source])
         if args.dry_run:
             forwarded.append("--dry-run")
         return run_main(forwarded)
+
+    if args.command == "health":
+        health_args: list[str] = []
+        if args.notify:
+            health_args.append("--notify")
+        if args.dry_run:
+            health_args.append("--dry-run")
+        if args.fail_on_critical:
+            health_args.append("--fail-on-critical")
+        return health_main(health_args)
+
+    if args.command == "extract":
+        extract_args = ["--limit", str(args.limit), "--daily-cap", str(args.daily_cap)]
+        if args.source:
+            extract_args.extend(["--source", args.source])
+        if args.no_llm:
+            extract_args.append("--no-llm")
+        if args.dry_run:
+            extract_args.append("--dry-run")
+        return extract_main(extract_args)
 
     parser.print_help()
     return 0

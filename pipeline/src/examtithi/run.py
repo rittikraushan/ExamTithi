@@ -124,6 +124,54 @@ def execute_source_run(
     }
 
 
+def execute_all_sources(
+    *,
+    fetch_mode: str | None = "gh_actions",
+    dry_run: bool = False,
+    database_url: str | None = None,
+    fetcher: PoliteFetcher | None = None,
+) -> dict[str, object]:
+    """Run all registered sources without stopping on individual source errors."""
+    active_fetcher = fetcher or PoliteFetcher()
+    targets = [
+        src
+        for src in list_sources()
+        if fetch_mode is None or src.fetch_mode == fetch_mode
+    ]
+    results: list[dict[str, object]] = []
+    succeeded = 0
+    failed = 0
+
+    for src in targets:
+        try:
+            res = execute_source_run(
+                src.source_key,
+                dry_run=dry_run,
+                database_url=database_url,
+                fetcher=active_fetcher,
+            )
+            succeeded += 1
+            results.append(res)
+        except (FetchError, DatabaseError) as exc:
+            failed += 1
+            results.append(
+                {
+                    "source_key": src.source_key,
+                    "mode": "dry_run" if dry_run else "live",
+                    "status": "failed",
+                    "error": str(exc),
+                }
+            )
+
+    return {
+        "mode": "dry_run" if dry_run else "live",
+        "total_sources": len(targets),
+        "succeeded": succeeded,
+        "failed": failed,
+        "results": results,
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the argument parser for `python -m examtithi.run`."""
     parser = argparse.ArgumentParser(
@@ -133,6 +181,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--source",
         help="Source key to run (e.g. pec_notices).",
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        dest="run_all",
+        help="Run all registered gh_actions sources.",
     )
     parser.add_argument(
         "--dry-run",
@@ -157,8 +211,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"{src.source_key}: {src.name} ({src.official_url})")
         return 0
 
+    if args.run_all:
+        try:
+            all_result = execute_all_sources(dry_run=args.dry_run)
+        except DatabaseError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(all_result, indent=2, ensure_ascii=False))
+        return 0 if int(all_result["failed"]) == 0 else 1  # type: ignore[arg-type]
+
     if not args.source:
-        parser.error("either --source <id> or --list-sources is required")
+        parser.error("either --source <id>, --all, or --list-sources is required")
 
     try:
         result = execute_source_run(args.source, dry_run=args.dry_run)
