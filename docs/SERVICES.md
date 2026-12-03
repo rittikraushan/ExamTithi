@@ -1,0 +1,41 @@
+# ExamTithi Services & Free-Tier Limits
+
+- **Project Name:** ExamTithi
+- **License (for Step 1):** Apache-2.0
+
+> **Rule (Zero Cost & Verification):** Never enter a credit card, enable pay-as-you-go, or start a trial that converts to a paid plan. Before relying on any service, open its official pricing/limits page yourself, confirm the current limits and terms, and record the **Date Checked** and **Confirmed Limits** below.
+
+---
+
+## 1. Accounts & Services Checklist (Step 0)
+
+| Service | Purpose | Official Signup / Entry Link | Official Pricing / Limits Link | Date Checked | Credit Card Required? | Confirmed Free Limits (fill from official page) | Notes / Caveats |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **GitHub** | Public Git repo + GitHub Actions scheduler & CI | https://github.com/signup | https://github.com/pricing *(UNVERIFIED deep link — verify from github.com)* | `YYYY-MM-DD` | `[ ] No` | `Standard public-repo Actions minutes, storage, workflow inactivity rules:` | Must stay a public repo; check workflow inactivity auto-disable rules (Step 8). |
+| **Supabase** | PostgreSQL database (+ optional Auth/Storage/REST API) | https://supabase.com/dashboard | https://supabase.com/pricing | `YYYY-MM-DD` | `[ ] No` | `Active projects, DB size (MB), egress (GB/mo), Auth MAUs, 7-day pause rule:` | Free projects pause after 7 days of inactivity; direct Postgres host is IPv6-only so GitHub Actions and Vercel must use the Supavisor IPv4 pooler (or HTTPS API). Verify backup/restore options for Step 15. |
+| **Vercel (Hobby)** | Next.js website & Telegram webhook hosting | https://vercel.com/signup *(sign in with GitHub)* | https://vercel.com/pricing | `YYYY-MM-DD` | `[ ] No` | `Hobby non-commercial terms, bandwidth/Fast Data Transfer, serverless invocations & CPU/duration, builds/day:` | Hobby plan is strictly non-commercial (no ads/paid features). |
+| **Telegram Bot API** | Bot alerts & public channel posting (`@BotFather`) | https://t.me/BotFather | https://core.telegram.org/bots/api | `YYYY-MM-DD` | `[ ] No` | `Broadcast / per-chat message rate limits, webhook requirements:` | Created in Telegram via `/newbot`; keep bot token secret. |
+| **Google Gemini API (Selected)** | Structured extraction from notices (with no-LLM fallback) | https://aistudio.google.com/ | https://ai.google.dev/pricing | `YYYY-MM-DD` | `[ ] No` | `Free-tier models, RPM/RPD/TPM limits, data-use terms:` | Confirm whether free-tier inputs may be reviewed/used for model improvement; send only public official notice text. |
+| **Sentry** | Error tracking (Step 15) | https://sentry.io/signup | https://sentry.io/pricing | `YYYY-MM-DD` | `[ ] No` | `Monthly error events, users, retention:` | Do not start any paid trial requiring a card. |
+| **UptimeRobot** | Uptime monitoring (Step 15) | https://uptimerobot.com *(click Sign Up)* | https://uptimerobot.com/pricing | `YYYY-MM-DD` | `[ ] No` | `Monitor count, check interval, alert contacts:` | Confirm no card required on Free plan. |
+
+---
+
+## 2. Local Development Tools (Observed & Owner-Verified)
+
+Record your confirmed versions from Step 0 terminal checks:
+
+| Tool | Required | Official Download Page | Verified Command | Confirmed Version |
+| --- | --- | --- | --- | --- |
+| **Git** | Yes | https://git-scm.com/download/win | `git --version` | `git version 2.55.0.windows.3` |
+| **Python 3** | Yes | https://www.python.org/downloads/ | `python --version` *(or full path / `py` if WindowsApps alias shadows PATH)* | `Python 3.14.6` |
+| **Node.js (LTS)** | Yes | https://nodejs.org/en/download | `node --version` & `npm --version` | `v22.22.0 & 10.9.4` |
+| **VS Code** | Yes | https://code.visualstudio.com/ | `code --version` | `1.148.0 (x64)` |
+
+---
+
+## 3. Later-Step Service Decisions (Leave Blank Until Reached)
+
+- **Step 11 — Login Provider (`Auth.js + Google` vs `Telegram-first`):** `PENDING (Step 11)`
+- **Step 12 — Email Sending Without Custom Domain:** `PENDING (Step 12)`
+- **Step 15 — Supabase Free Plan Backup/Restore Options:** `PENDING (Step 15)`
