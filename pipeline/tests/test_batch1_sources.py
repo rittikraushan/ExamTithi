@@ -66,12 +66,13 @@ def test_bfuhs_recruitment_parses_real_html_fixture() -> None:
 
 def test_all_registered_sources_have_fixtures_and_min_items_health_rules() -> None:
     sources = list_sources()
-    assert [src.source_key for src in sources] == [
+    keys = {src.source_key for src in sources}
+    assert {
         "bfuhs_recruitment",
         "josaa_notices",
         "pec_notices",
         "pu_datesheets",
-    ]
+    }.issubset(keys)
 
     for src in sources:
         fixture_path = FIXTURES_DIR / f"{src.source_key}.html"

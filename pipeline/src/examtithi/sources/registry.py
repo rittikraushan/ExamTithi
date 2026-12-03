@@ -4,15 +4,27 @@ from __future__ import annotations
 
 from examtithi.sources.base import Source
 from examtithi.sources.bfuhs_recruitment import BfuhsRecruitmentSource
+from examtithi.sources.cuet_nta import CuetNtaSource
+from examtithi.sources.ibps_portal import IbpsPortalSource
 from examtithi.sources.josaa_notices import JosaaNoticesSource
+from examtithi.sources.nsp_announcements import NspAnnouncementsSource
+from examtithi.sources.nta_portal import NtaPortalSource
 from examtithi.sources.pec_notices import PecNoticesSource
+from examtithi.sources.pseb_news import PsebNewsSource
 from examtithi.sources.pu_datesheets import PuDatesheetsSource
+from examtithi.sources.pu_noticeboard import PuNoticeboardSource
 
 _SOURCES: dict[str, Source] = {
     "bfuhs_recruitment": BfuhsRecruitmentSource(),
+    "cuet_nta": CuetNtaSource(),
+    "ibps_portal": IbpsPortalSource(),
     "josaa_notices": JosaaNoticesSource(),
+    "nsp_announcements": NspAnnouncementsSource(),
+    "nta_portal": NtaPortalSource(),
     "pec_notices": PecNoticesSource(),
+    "pseb_news": PsebNewsSource(),
     "pu_datesheets": PuDatesheetsSource(),
+    "pu_noticeboard": PuNoticeboardSource(),
 }
 
 

@@ -47,8 +47,11 @@ _RULES: tuple[_StageRule, ...] = (
         en_phrases=(
             "last date extended",
             "date extended",
+            "date extend",
             "dates extended",
             "extension of date",
+            "extension of the date",
+            "extension of the dates",
             "extension of last date",
             "corrigendum",
             "addendum",
@@ -75,6 +78,7 @@ _RULES: tuple[_StageRule, ...] = (
         confidence=0.85,
         en_phrases=(
             "admit card",
+            "admit cards",
             "e-admit",
             "hall ticket",
             "call letter",
