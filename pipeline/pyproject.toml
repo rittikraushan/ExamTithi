@@ -8,7 +8,10 @@ version = "0.1.0"
 description = "Zero-cost Indian exam notice watcher and extraction pipeline (ExamTithi)."
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
-dependencies = []
+dependencies = [
+  "psycopg[binary]==3.3.9",
+  "python-dotenv==1.2.4",
+]
 
 [project.optional-dependencies]
 dev = [

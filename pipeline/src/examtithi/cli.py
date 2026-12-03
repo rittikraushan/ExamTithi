@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from collections.abc import Sequence
 
 from examtithi import __version__
+from examtithi.db import DatabaseError, check_connection
+from examtithi.migrate import apply_migrations, default_migrations_dir
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -20,12 +23,91 @@ def build_parser() -> argparse.ArgumentParser:
         action="version",
         version=f"%(prog)s {__version__}",
     )
+
+    subparsers = parser.add_subparsers(dest="command")
+    db_parser = subparsers.add_parser(
+        "db",
+        help="Database connectivity and migration commands.",
+    )
+    parser.set_defaults(_db_parser=db_parser)
+    db_subparsers = db_parser.add_subparsers(dest="db_command")
+
+    db_subparsers.add_parser(
+        "check",
+        help="Test PostgreSQL connectivity and list ExamTithi tables.",
+    )
+
+    migrate_parser = db_subparsers.add_parser(
+        "migrate",
+        help="Apply numbered SQL migrations using Supabase Session Mode (port 5432).",
+    )
+    migrate_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show migration status without modifying the database.",
+    )
+    migrate_parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Inspect local migration files only (requires --dry-run).",
+    )
+
+    db_subparsers.add_parser(
+        "rollback-plan",
+        help="Print the documented migration rollback procedure.",
+    )
     return parser
+
+
+def _handle_db_command(args: argparse.Namespace) -> int:
+    if args.db_command == "check":
+        info = check_connection()
+        print(f"Database OK: {info['database']} (user: {info['user']})")
+        print(f"Server: {info['server_version']}")
+        print(
+            f"Expected tables present ({len(info['expected_tables_present'])}): "
+            f"{', '.join(info['expected_tables_present']) or 'none'}"
+        )
+        if info["missing_tables"]:
+            missing = ", ".join(info["missing_tables"])
+            print(f"Missing tables ({len(info['missing_tables'])}): {missing}")
+        return 0
+
+    if args.db_command == "migrate":
+        results = apply_migrations(dry_run=args.dry_run, offline=args.offline)
+        for item in results:
+            print(f"{item['status']}: {item['version']} ({item['checksum'][:12]})")
+        return 0
+
+    if args.db_command == "rollback-plan":
+        down_file = default_migrations_dir() / "0001_initial_schema.down.sql"
+        print("ExamTithi Rollback Procedure:")
+        print("1. Read docs/DATABASE.md before making destructive schema changes.")
+        print("2. Prefer a new forward-fix migration (0002_*.sql) if live data exists.")
+        print(f"3. For an empty/initial 0001 reset only, review and run: {down_file}")
+        print("4. Re-run `python -m examtithi db check` to confirm resulting table state.")
+        return 0
+
+    return 1
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ExamTithi CLI and return an exit status code."""
     parser = build_parser()
-    parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.command is None:
+        parser.print_help()
+        return 0
+
+    if args.command == "db":
+        if args.db_command is None:
+            args._db_parser.print_help()
+            return 0
+        try:
+            return _handle_db_command(args)
+        except DatabaseError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
+
     parser.print_help()
     return 0
