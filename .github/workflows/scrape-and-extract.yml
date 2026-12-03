@@ -23,6 +23,7 @@ jobs:
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_ALERT_CHAT_ID: ${{ secrets.TELEGRAM_ALERT_CHAT_ID }}
+      TELEGRAM_PUBLIC_CHANNEL: ${{ vars.TELEGRAM_PUBLIC_CHANNEL }}
       EXAMTITHI_USER_AGENT: ${{ vars.EXAMTITHI_USER_AGENT || 'ExamTithiBot/0.1 (+https://github.com/rittikraushan/ExamTithi)' }}
 
     steps:
@@ -51,6 +52,11 @@ jobs:
         id: extract
         continue-on-error: true
         run: python -m examtithi.extract_pipeline --limit 20
+
+      - name: Match & deliver Telegram notifications
+        id: notify
+        continue-on-error: true
+        run: python -m examtithi.notify --enqueue --send --limit 50
 
       - name: Evaluate health rules & alert owner
         if: always()

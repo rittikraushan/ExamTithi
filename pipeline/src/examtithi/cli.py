@@ -12,6 +12,7 @@ from examtithi.extract_pipeline import DEFAULT_DAILY_LLM_CAP
 from examtithi.extract_pipeline import main as extract_main
 from examtithi.health import main as health_main
 from examtithi.migrate import apply_migrations, default_migrations_dir
+from examtithi.notify import main as notify_main
 from examtithi.run import main as run_main
 
 
@@ -133,6 +134,15 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Exit with code 2 when any critical alert is present.",
     )
+
+    notify_parser = subparsers.add_parser(
+        "notify",
+        help="Match published events and deliver Telegram outbox notifications.",
+    )
+    notify_parser.add_argument("--enqueue", action="store_true", help="Enqueue matched events.")
+    notify_parser.add_argument("--send", action="store_true", help="Deliver due outbox items.")
+    notify_parser.add_argument("--limit", type=int, default=50, help="Max items per phase.")
+    notify_parser.add_argument("--dry-run", action="store_true", help="Dry-run delivery.")
     return parser
 
 
@@ -207,6 +217,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.fail_on_critical:
             health_args.append("--fail-on-critical")
         return health_main(health_args)
+
+    if args.command == "notify":
+        notify_args = ["--limit", str(args.limit)]
+        if args.enqueue:
+            notify_args.append("--enqueue")
+        if args.send:
+            notify_args.append("--send")
+        if args.dry_run:
+            notify_args.append("--dry-run")
+        return notify_main(notify_args)
 
     if args.command == "extract":
         extract_args = ["--limit", str(args.limit), "--daily-cap", str(args.daily_cap)]
