@@ -9,6 +9,9 @@ description = "Zero-cost Indian exam notice watcher and extraction pipeline (Exa
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
 dependencies = [
+  "beautifulsoup4==4.15.0",
+  "certifi==2026.11.20",
+  "httpx==0.29.0",
   "psycopg[binary]==3.3.9",
   "python-dotenv==1.2.4",
 ]

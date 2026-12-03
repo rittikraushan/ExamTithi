@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from examtithi import __version__
 from examtithi.db import DatabaseError, check_connection
 from examtithi.migrate import apply_migrations, default_migrations_dir
+from examtithi.run import main as run_main
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -55,6 +56,25 @@ def build_parser() -> argparse.ArgumentParser:
     db_subparsers.add_parser(
         "rollback-plan",
         help="Print the documented migration rollback procedure.",
+    )
+
+    run_parser = subparsers.add_parser(
+        "run",
+        help="Fetch and parse an official notice source.",
+    )
+    run_parser.add_argument(
+        "--source",
+        help="Source key to run (e.g. pec_notices).",
+    )
+    run_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Fetch and parse live data without touching the database.",
+    )
+    run_parser.add_argument(
+        "--list-sources",
+        action="store_true",
+        help="List registered source keys and exit.",
     )
     return parser
 
@@ -108,6 +128,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         except DatabaseError as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 1
+
+    if args.command == "run":
+        forwarded: list[str] = []
+        if args.list_sources:
+            forwarded.append("--list-sources")
+        if args.source:
+            forwarded.extend(["--source", args.source])
+        if args.dry_run:
+            forwarded.append("--dry-run")
+        return run_main(forwarded)
 
     parser.print_help()
     return 0
