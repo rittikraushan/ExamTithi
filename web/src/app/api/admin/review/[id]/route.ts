@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser, isAdminUser } from "@/lib/auth";
 import { getDbPool } from "@/lib/db";
 import { STAGE_ORDER } from "@/lib/i18n";
+import { isSameOriginRequest } from "@/lib/security";
 
 interface ReviewActionBody {
   action?: "approve" | "edit" | "reject";
@@ -33,6 +34,9 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
+  if (!isSameOriginRequest(request.headers)) {
+    return NextResponse.json({ ok: false, error: "Invalid request origin." }, { status: 403 });
+  }
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });

@@ -2,11 +2,19 @@ import { NextResponse } from "next/server";
 
 import { buildNoticeIcs } from "@/lib/ics";
 import { getNoticeById } from "@/lib/notices";
+import { checkRateLimit, extractClientIp } from "@/lib/security";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
+  const rl = checkRateLimit(`ics:${extractClientIp(request.headers)}`, 60, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Rate limit exceeded" },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
+    );
+  }
   const { id } = await context.params;
   const noticeId = Number(id);
   const notice = await getNoticeById(noticeId);

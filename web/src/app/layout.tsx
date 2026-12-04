@@ -90,8 +90,9 @@ export default async function RootLayout({
           <div className="container footer-inner">
             <div>{t.footerDisclaimer}</div>
             <div>
-              <a href="/rss.xml">{t.rssLabel}</a> &middot;{" "}
-              <a href="/sitemap.xml">{t.sitemapLabel}</a> &middot;{" "}
+              <Link href="/privacy">Privacy &amp; Retention</Link> &middot;{" "}
+              <Link href="/terms">Terms &amp; Disclaimer</Link> &middot;{" "}
+              <Link href="/contact">Contact &amp; Takedown</Link> &middot;{" "}
               <Link href="/about">{t.aboutLabel}</Link>
             </div>
           </div>

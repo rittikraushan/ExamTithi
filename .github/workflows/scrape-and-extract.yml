@@ -65,6 +65,10 @@ jobs:
         if: always()
         run: python -m examtithi.health --notify --fail-on-critical
 
+      - name: Apply 90d log / 365d archive retention rule
+        continue-on-error: true
+        run: python -m examtithi.retention
+
       - name: Surface scrape or extract failure
         if: steps.scrape.outcome == 'failure' || steps.extract.outcome == 'failure'
         run: exit 1

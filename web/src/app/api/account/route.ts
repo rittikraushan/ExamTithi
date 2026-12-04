@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { clearSessionCookie, getSessionUser } from "@/lib/auth";
 import { dbQuery, getDbPool } from "@/lib/db";
+import { isSameOriginRequest } from "@/lib/security";
 
 export async function GET(): Promise<NextResponse> {
   const user = await getSessionUser();
@@ -47,6 +48,9 @@ export async function GET(): Promise<NextResponse> {
 }
 
 export async function PATCH(request: NextRequest): Promise<NextResponse> {
+  if (!isSameOriginRequest(request.headers)) {
+    return NextResponse.json({ ok: false, error: "Invalid request origin." }, { status: 403 });
+  }
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
@@ -170,6 +174,9 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
 }
 
 export async function DELETE(request: NextRequest): Promise<NextResponse> {
+  if (!isSameOriginRequest(request.headers)) {
+    return NextResponse.json({ ok: false, error: "Invalid request origin." }, { status: 403 });
+  }
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });

@@ -8,8 +8,22 @@ import {
   setSessionCookie,
 } from "@/lib/auth";
 import { dbQuery } from "@/lib/db";
+import { checkRateLimit, extractClientIp, isSameOriginRequest } from "@/lib/security";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  if (!isSameOriginRequest(request.headers)) {
+    return NextResponse.json(
+      { ok: false, error: "Invalid request origin." },
+      { status: 403 },
+    );
+  }
+  const rl = checkRateLimit(`signup:${extractClientIp(request.headers)}`, 5, 15 * 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Too many signup attempts. Please try again later." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
+    );
+  }
   if (!isAuthConfigured()) {
     return NextResponse.json(
       { ok: false, error: "Authentication is not configured on this server." },
