@@ -24,6 +24,9 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_ALERT_CHAT_ID: ${{ secrets.TELEGRAM_ALERT_CHAT_ID }}
       TELEGRAM_PUBLIC_CHANNEL: ${{ vars.TELEGRAM_PUBLIC_CHANNEL }}
+      VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+      VAPID_CLAIMS_SUB: ${{ vars.VAPID_CLAIMS_SUB || 'mailto:admin@examtithi.vercel.app' }}
+      NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || 'https://examtithi.vercel.app' }}
       EXAMTITHI_USER_AGENT: ${{ vars.EXAMTITHI_USER_AGENT || 'ExamTithiBot/0.1 (+https://github.com/rittikraushan/ExamTithi)' }}
 
     steps:

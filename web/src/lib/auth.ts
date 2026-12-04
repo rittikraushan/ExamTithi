@@ -55,6 +55,7 @@ export async function getSessionUser(): Promise<AuthenticatedUser | null> {
       auth_provider: "email" | "google" | "telegram";
       role: "subscriber" | "admin";
       telegram_chat_id: string | null;
+      has_web_push: boolean;
       state_code: string | null;
       category_pref: string | null;
       qualification_pref: string | null;
@@ -67,6 +68,7 @@ export async function getSessionUser(): Promise<AuthenticatedUser | null> {
         auth_provider,
         role,
         telegram_chat_id::text AS telegram_chat_id,
+        (web_push_subscription IS NOT NULL) AS has_web_push,
         state_code,
         category_pref,
         qualification_pref
@@ -88,6 +90,7 @@ export async function getSessionUser(): Promise<AuthenticatedUser | null> {
       authProvider: row.auth_provider,
       role: row.role,
       telegramChatId: row.telegram_chat_id,
+      webPushEnabled: Boolean(row.has_web_push),
       stateCode: row.state_code,
       categoryPref: row.category_pref,
       qualificationPref: row.qualification_pref,

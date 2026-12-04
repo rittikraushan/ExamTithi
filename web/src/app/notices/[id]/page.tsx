@@ -148,6 +148,14 @@ export default async function NoticeDetailPage({ params }: NoticeDetailProps) {
           >
             Open Official Notice
           </a>
+          {notice.applicationEndDate || notice.examDate ? (
+            <a
+              className="btn-secondary"
+              href={`/api/notices/${notice.id}/calendar.ics`}
+            >
+              Add to Calendar (.ics)
+            </a>
+          ) : null}
           <Link className="btn-secondary" href={`/exams/${notice.sourceKey}`}>
             View {notice.sourceName} Timeline
           </Link>

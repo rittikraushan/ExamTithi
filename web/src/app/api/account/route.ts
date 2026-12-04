@@ -117,40 +117,44 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
       `
       DELETE FROM subscriptions
       WHERE user_id = $1::uuid
-        AND channel = 'telegram'
+        AND channel IN ('telegram', 'web_push')
       `,
       [user.id],
     );
 
-    if (subscribeAllTelegram) {
-      await client.query(
-        `
-        INSERT INTO subscriptions (
-          user_id, exam_id, category, state_code, channel, is_enabled
-        )
-        VALUES ($1::uuid, NULL, $2, $3, 'telegram', TRUE)
-        `,
-        [user.id, categoryPref, stateCode],
-      );
-    } else {
-      for (const examId of examIds) {
+    const channels = user.webPushEnabled ? ["telegram", "web_push"] : ["telegram"];
+
+    for (const channel of channels) {
+      if (subscribeAllTelegram) {
         await client.query(
           `
           INSERT INTO subscriptions (
             user_id, exam_id, category, state_code, channel, is_enabled
           )
-          VALUES ($1::uuid, $2, NULL, $3, 'telegram', TRUE)
-          ON CONFLICT (
-            user_id,
-            COALESCE(exam_id, -1),
-            COALESCE(category, ''),
-            COALESCE(state_code, ''),
-            channel
-          )
-          DO UPDATE SET is_enabled = TRUE, updated_at = NOW()
+          VALUES ($1::uuid, NULL, $2, $3, $4, TRUE)
           `,
-          [user.id, examId, stateCode],
+          [user.id, categoryPref, stateCode, channel],
         );
+      } else {
+        for (const examId of examIds) {
+          await client.query(
+            `
+            INSERT INTO subscriptions (
+              user_id, exam_id, category, state_code, channel, is_enabled
+            )
+            VALUES ($1::uuid, $2, NULL, $3, $4, TRUE)
+            ON CONFLICT (
+              user_id,
+              COALESCE(exam_id, -1),
+              COALESCE(category, ''),
+              COALESCE(state_code, ''),
+              channel
+            )
+            DO UPDATE SET is_enabled = TRUE, updated_at = NOW()
+            `,
+            [user.id, examId, stateCode, channel],
+          );
+        }
       }
     }
 

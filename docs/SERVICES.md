@@ -37,5 +37,5 @@ Record your confirmed versions from Step 0 terminal checks:
 ## 3. Later-Step Service Decisions (Leave Blank Until Reached)
 
 - **Step 11 — Login Provider (`Auth.js + Google` vs `Telegram-first`):** `Direct Email+Password (scrypt + HMAC httpOnly session) + Google OAuth 2.0 ($0 free, verified 2026-12-04: Supabase built-in email SMTP is limited to 2 emails/hr & team-members-only without custom SMTP, whereas direct Email+Password in Postgres + Google Cloud OAuth 2.0 has $0 cost, no credit card, and no email-sending blocker)`
-- **Step 12 — Email Sending Without Custom Domain:** `PENDING (Step 12)`
+- **Step 12 — Email Sending Without Custom Domain:** `SKIPPED (verified 2026-12-04): Resend Free requires a verified custom DNS domain to send to arbitrary external recipients (without a domain, limited to the owner's own Resend account email). Brevo Free (300/day) allows a single-sender email without DNS, but emails from free @gmail addresses suffer spam/deliverability issues without SPF/DKIM/DMARC. Per zero-cost/no-domain rule, Email is skipped; Telegram (channel + DM), Web Push, and .ics calendar export are ExamTithi's primary channels.`
 - **Step 15 — Supabase Free Plan Backup/Restore Options:** `PENDING (Step 15)`

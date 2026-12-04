@@ -9,6 +9,7 @@ psycopg==3.3.9
 psycopg-binary==3.3.9
 pypdf==7.2.0
 python-dotenv==1.2.4
+pywebpush==2.5.0
 soupsieve==4.1.4
 typing-extensions==4.16.0
 tzdata==2026.6; sys_platform == "win32"

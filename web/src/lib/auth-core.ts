@@ -19,6 +19,7 @@ export interface AuthenticatedUser {
   authProvider: "email" | "google" | "telegram";
   role: "subscriber" | "admin";
   telegramChatId: string | null;
+  webPushEnabled?: boolean;
   stateCode: string | null;
   categoryPref: string | null;
   qualificationPref: string | null;

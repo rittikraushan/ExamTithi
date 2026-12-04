@@ -67,6 +67,7 @@ export default async function AccountPage() {
       selectedExamIds={selectedExamIds}
       subscribeAllTelegram={subscribeAllTelegram}
       telegramBotUsername={process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME?.trim()}
+      vapidPublicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim()}
     />
   );
 }

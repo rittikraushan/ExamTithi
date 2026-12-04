@@ -9,13 +9,21 @@ import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
+from pywebpush import WebPushException, webpush
 
 from examtithi.db import DatabaseError, connect_with_retry, load_env
 
+IST = ZoneInfo("Asia/Kolkata")
+REMINDER_DAYS_MAP: dict[int, str] = {
+    7: "deadline_7d",
+    3: "deadline_3d",
+    1: "deadline_1d",
+}
 DEFAULT_MAX_ATTEMPTS = 5
 DEFAULT_DM_DELAY_SECONDS = 0.05  # <= 20 msgs/sec (below Telegram's ~30/sec global limit)
 DEFAULT_PER_CHAT_DELAY_SECONDS = 1.0  # <= 1 msg/sec per individual chat
@@ -39,12 +47,24 @@ class OutboxItem:
     application_end_date: str | None
     exam_date: str | None
     source_name: str
+    web_push_subscription: dict[str, Any] | None = None
+
+
+def _reminder_prefix(reminder_kind: str) -> str:
+    if reminder_kind == "deadline_7d":
+        return "[7 Days Left] "
+    if reminder_kind == "deadline_3d":
+        return "[3 Days Left] "
+    if reminder_kind == "deadline_1d":
+        return "[Closing Tomorrow!] "
+    return ""
 
 
 def format_event_message(item: OutboxItem) -> str:
-    """Format a verified notice into a concise Telegram message."""
+    """Format a verified notice or deadline reminder into a concise Telegram message."""
+    prefix = _reminder_prefix(item.reminder_kind)
     lines = [
-        f"[{item.source_name}] {item.title}",
+        f"{prefix}[{item.source_name}] {item.title}",
         f"Stage: {item.stage.replace('_', ' ').title()}",
     ]
     if item.application_end_date:
@@ -53,6 +73,23 @@ def format_event_message(item: OutboxItem) -> str:
         lines.append(f"Exam Date: {item.exam_date}")
     lines.append(f"Official Link: {item.official_url}")
     return "\n".join(lines)[:4000]
+
+
+def format_web_push_payload(item: OutboxItem, site_url: str = "https://examtithi.vercel.app") -> dict[str, str]:
+    """Build a concise JSON payload for the browser Web Push service worker."""
+    prefix = _reminder_prefix(item.reminder_kind)
+    parts = [f"{item.source_name} · {item.stage.replace('_', ' ').title()}"]
+    if item.application_end_date:
+        parts.append(f"Last Date: {item.application_end_date}")
+    elif item.exam_date:
+        parts.append(f"Exam Date: {item.exam_date}")
+    base = site_url.rstrip("/")
+    return {
+        "title": f"{prefix}{item.title}"[:120],
+        "body": " · ".join(parts)[:240],
+        "url": f"{base}/notices/{item.event_id}",
+        "tag": f"examtithi-{item.event_id}-{item.reminder_kind}",
+    }
 
 
 def enqueue_notifications_for_published_events(
@@ -66,6 +103,7 @@ def enqueue_notifications_for_published_events(
     load_env()
     channel_enqueued = 0
     dm_enqueued = 0
+    web_push_enqueued = 0
     events_matched = 0
 
     with connect_with_retry(database_url, for_migrations=False) as conn:
@@ -141,11 +179,180 @@ def enqueue_notifications_for_published_events(
                         if cur.fetchone() is not None:
                             dm_enqueued += 1
 
-    return {
+                    cur.execute(
+                        """
+                        SELECT DISTINCT u.id
+                        FROM subscriptions sub
+                        JOIN users u ON u.id = sub.user_id
+                        WHERE sub.channel = 'web_push'
+                          AND sub.is_enabled = TRUE
+                          AND u.is_active = TRUE
+                          AND u.web_push_subscription IS NOT NULL
+                          AND (sub.exam_id IS NULL OR sub.exam_id = %s)
+                          AND (sub.category IS NULL OR sub.category = %s)
+                          AND (sub.state_code IS NULL OR u.state_code IS NULL
+                               OR sub.state_code = u.state_code)
+                        """,
+                        (exam_id, src_category),
+                    )
+                    for (user_id,) in cur.fetchall():
+                        wp_key = f"wp:{int(ev_id)}:{user_id}:instant"
+                        cur.execute(
+                            """
+                            INSERT INTO notification_outbox (
+                                event_id, user_id, channel, reminder_kind, idempotency_key, status
+                            )
+                            VALUES (%s, %s, 'web_push', 'instant', %s, 'pending')
+                            ON CONFLICT DO NOTHING
+                            RETURNING id
+                            """,
+                            (int(ev_id), str(user_id), wp_key),
+                        )
+                        if cur.fetchone() is not None:
+                            web_push_enqueued += 1
+
+    result = {
         "events_matched": events_matched,
         "channel_enqueued": channel_enqueued,
         "dm_enqueued": dm_enqueued,
     }
+    if web_push_enqueued > 0:
+        result["web_push_enqueued"] = web_push_enqueued
+    return result
+
+
+def enqueue_deadline_reminders(
+    database_url: str | None = None,
+    *,
+    reference_date: date | None = None,
+    include_channel: bool = True,
+    limit: int = 100,
+) -> dict[str, int]:
+    """Enqueue 7, 3, and 1-day deadline reminders for validated published dates."""
+    load_env()
+    ref_date = reference_date or datetime.now(IST).date()
+    channel_enqueued = 0
+    dm_enqueued = 0
+    web_push_enqueued = 0
+    events_matched = 0
+
+    with connect_with_retry(database_url, for_migrations=False) as conn:
+        with conn.transaction():
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT
+                        e.id,
+                        e.exam_id,
+                        s.category,
+                        (e.application_end_date - %s::date) AS days_left
+                    FROM events e
+                    JOIN sources s ON s.id = e.source_id
+                    WHERE e.status = 'published'
+                      AND e.application_end_date IS NOT NULL
+                      AND e.confidence >= 0.7
+                      AND (e.application_end_date - %s::date) IN (7, 3, 1)
+                    ORDER BY e.application_end_date ASC, e.id ASC
+                    LIMIT %s
+                    """,
+                    (ref_date, ref_date, max(1, limit)),
+                )
+                events = cur.fetchall()
+                events_matched = len(events)
+
+                for ev_id, exam_id, src_category, days_left in events:
+                    reminder_kind = REMINDER_DAYS_MAP.get(int(days_left))
+                    if not reminder_kind:
+                        continue
+
+                    if include_channel:
+                        ch_key = f"tg_ch:{int(ev_id)}:{reminder_kind}"
+                        cur.execute(
+                            """
+                            INSERT INTO notification_outbox (
+                                event_id, user_id, channel, reminder_kind, idempotency_key, status
+                            )
+                            VALUES (%s, NULL, 'telegram_channel', %s, %s, 'pending')
+                            ON CONFLICT DO NOTHING
+                            RETURNING id
+                            """,
+                            (int(ev_id), reminder_kind, ch_key),
+                        )
+                        if cur.fetchone() is not None:
+                            channel_enqueued += 1
+
+                    cur.execute(
+                        """
+                        SELECT DISTINCT u.id
+                        FROM subscriptions sub
+                        JOIN users u ON u.id = sub.user_id
+                        WHERE sub.channel = 'telegram'
+                          AND sub.is_enabled = TRUE
+                          AND u.is_active = TRUE
+                          AND u.telegram_chat_id IS NOT NULL
+                          AND (sub.exam_id IS NULL OR sub.exam_id = %s)
+                          AND (sub.category IS NULL OR sub.category = %s)
+                          AND (sub.state_code IS NULL OR u.state_code IS NULL
+                               OR sub.state_code = u.state_code)
+                        """,
+                        (exam_id, src_category),
+                    )
+                    for (user_id,) in cur.fetchall():
+                        dm_key = f"tg_dm:{int(ev_id)}:{user_id}:{reminder_kind}"
+                        cur.execute(
+                            """
+                            INSERT INTO notification_outbox (
+                                event_id, user_id, channel, reminder_kind, idempotency_key, status
+                            )
+                            VALUES (%s, %s, 'telegram_dm', %s, %s, 'pending')
+                            ON CONFLICT DO NOTHING
+                            RETURNING id
+                            """,
+                            (int(ev_id), str(user_id), reminder_kind, dm_key),
+                        )
+                        if cur.fetchone() is not None:
+                            dm_enqueued += 1
+
+                    cur.execute(
+                        """
+                        SELECT DISTINCT u.id
+                        FROM subscriptions sub
+                        JOIN users u ON u.id = sub.user_id
+                        WHERE sub.channel = 'web_push'
+                          AND sub.is_enabled = TRUE
+                          AND u.is_active = TRUE
+                          AND u.web_push_subscription IS NOT NULL
+                          AND (sub.exam_id IS NULL OR sub.exam_id = %s)
+                          AND (sub.category IS NULL OR sub.category = %s)
+                          AND (sub.state_code IS NULL OR u.state_code IS NULL
+                               OR sub.state_code = u.state_code)
+                        """,
+                        (exam_id, src_category),
+                    )
+                    for (user_id,) in cur.fetchall():
+                        wp_key = f"wp:{int(ev_id)}:{user_id}:{reminder_kind}"
+                        cur.execute(
+                            """
+                            INSERT INTO notification_outbox (
+                                event_id, user_id, channel, reminder_kind, idempotency_key, status
+                            )
+                            VALUES (%s, %s, 'web_push', %s, %s, 'pending')
+                            ON CONFLICT DO NOTHING
+                            RETURNING id
+                            """,
+                            (int(ev_id), str(user_id), reminder_kind, wp_key),
+                        )
+                        if cur.fetchone() is not None:
+                            web_push_enqueued += 1
+
+    result = {
+        "events_matched": events_matched,
+        "channel_enqueued": channel_enqueued,
+        "dm_enqueued": dm_enqueued,
+    }
+    if web_push_enqueued > 0:
+        result["web_push_enqueued"] = web_push_enqueued
+    return result
 
 
 def deliver_pending_notifications(
@@ -155,11 +362,15 @@ def deliver_pending_notifications(
     max_attempts: int = DEFAULT_MAX_ATTEMPTS,
     bot_token: str | None = None,
     public_channel: str | None = None,
+    vapid_private_key: str | None = None,
+    vapid_claims_sub: str | None = None,
+    site_url: str | None = None,
     dry_run: bool = False,
     transport: httpx.BaseTransport | None = None,
+    webpush_fn: Callable[..., Any] | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
-    """Deliver due outbox rows with Telegram rate limits, retries, and block handling."""
+    """Deliver due outbox rows for Telegram and Web Push with rate limits and retries."""
     load_env()
     token = (
         bot_token if bot_token is not None else os.environ.get("TELEGRAM_BOT_TOKEN", "")
@@ -169,9 +380,26 @@ def deliver_pending_notifications(
         if public_channel is not None
         else os.environ.get("TELEGRAM_PUBLIC_CHANNEL", "")
     ).strip()
+    vapid_key = (
+        vapid_private_key
+        if vapid_private_key is not None
+        else os.environ.get("VAPID_PRIVATE_KEY", "")
+    ).strip()
+    vapid_sub = (
+        vapid_claims_sub
+        if vapid_claims_sub is not None
+        else os.environ.get("VAPID_CLAIMS_SUB", "mailto:admin@examtithi.vercel.app")
+    ).strip()
+    base_site_url = (
+        site_url
+        if site_url is not None
+        else os.environ.get("NEXT_PUBLIC_SITE_URL", "https://examtithi.vercel.app")
+    ).strip()
 
     has_token = bool(token) and token != "123456789:your-telegram-bot-token-here"
     has_channel = bool(channel_target) and channel_target != "@your_examtithi_channel"
+    has_vapid = bool(vapid_key)
+    push_sender = webpush_fn or webpush
 
     summary: dict[str, Any] = {
         "mode": "dry_run" if dry_run else "live",
@@ -200,14 +428,15 @@ def deliver_pending_notifications(
                     e.official_url,
                     e.application_end_date::text,
                     e.exam_date::text,
-                    s.name
+                    s.name,
+                    u.web_push_subscription
                 FROM notification_outbox o
                 JOIN events e ON e.id = o.event_id
                 JOIN sources s ON s.id = e.source_id
                 LEFT JOIN users u ON u.id = o.user_id
                 WHERE o.status IN ('pending', 'failed')
                   AND o.next_attempt_at <= NOW()
-                  AND o.channel IN ('telegram_dm', 'telegram_channel')
+                  AND o.channel IN ('telegram_dm', 'telegram_channel', 'web_push')
                 ORDER BY o.next_attempt_at ASC, o.id ASC
                 LIMIT %s
                 """,
@@ -228,15 +457,15 @@ def deliver_pending_notifications(
                     application_end_date=str(r[10]) if r[10] is not None else None,
                     exam_date=str(r[11]) if r[11] is not None else None,
                     source_name=str(r[12]),
+                    web_push_subscription=(
+                        r[13] if len(r) > 13 and isinstance(r[13], dict) else None
+                    ),
                 )
                 for r in cur.fetchall()
             ]
 
         summary["due"] = len(items)
-        if dry_run or not has_token or not items:
-            if not dry_run and not has_token:
-                summary["skipped"] = len(items)
-                summary["skip_reason"] = "missing_telegram_bot_token"
+        if dry_run or not items:
             return summary
 
         last_sent_global = 0.0
@@ -249,6 +478,122 @@ def deliver_pending_notifications(
 
         with httpx.Client(**client_kwargs) as client:
             for item in items:
+                if item.channel == "web_push":
+                    if not has_vapid:
+                        summary["skipped"] += 1
+                        continue
+                    if not item.web_push_subscription:
+                        with conn.transaction():
+                            with conn.cursor() as cur:
+                                cur.execute(
+                                    """
+                                    UPDATE notification_outbox
+                                    SET status = 'dead',
+                                        attempts = attempts + 1,
+                                        last_error = 'Missing user web_push_subscription',
+                                        updated_at = NOW()
+                                    WHERE id = %s
+                                    """,
+                                    (item.outbox_id,),
+                                )
+                        summary["dead"] += 1
+                        continue
+                    push_payload = json.dumps(
+                        format_web_push_payload(item, site_url=base_site_url),
+                        ensure_ascii=False,
+                    )
+                    try:
+                        push_sender(
+                            subscription_info=item.web_push_subscription,
+                            data=push_payload,
+                            vapid_private_key=vapid_key,
+                            vapid_claims={"sub": vapid_sub},
+                            ttl=3600,
+                        )
+                    except WebPushException as exc:
+                        status_code = getattr(getattr(exc, "response", None), "status_code", None)
+                        if status_code in (404, 410):
+                            with conn.transaction():
+                                with conn.cursor() as cur:
+                                    cur.execute(
+                                        """
+                                        UPDATE notification_outbox
+                                        SET status = 'dead',
+                                            attempts = attempts + 1,
+                                            last_error = %s,
+                                            updated_at = NOW()
+                                        WHERE id = %s
+                                        """,
+                                        (f"Web Push expired ({status_code})", item.outbox_id),
+                                    )
+                                    if item.user_id is not None:
+                                        cur.execute(
+                                            """
+                                            UPDATE users
+                                            SET web_push_subscription = NULL, updated_at = NOW()
+                                            WHERE id = %s
+                                            """,
+                                            (item.user_id,),
+                                        )
+                                        cur.execute(
+                                            """
+                                            UPDATE subscriptions
+                                            SET is_enabled = FALSE, updated_at = NOW()
+                                            WHERE user_id = %s AND channel = 'web_push'
+                                            """,
+                                            (item.user_id,),
+                                        )
+                            summary["dead"] += 1
+                            if item.user_id is not None:
+                                summary["blocked_users_disabled"] += 1
+                        else:
+                            _mark_retry_or_dead(
+                                conn,
+                                item=item,
+                                max_attempts=max_attempts,
+                                error_msg=str(exc),
+                                retry_after_seconds=None,
+                            )
+                            if item.attempts + 1 >= max_attempts:
+                                summary["dead"] += 1
+                            else:
+                                summary["failed"] += 1
+                        continue
+                    except Exception as exc:  # noqa: BLE001
+                        _mark_retry_or_dead(
+                            conn,
+                            item=item,
+                            max_attempts=max_attempts,
+                            error_msg=str(exc),
+                            retry_after_seconds=None,
+                        )
+                        if item.attempts + 1 >= max_attempts:
+                            summary["dead"] += 1
+                        else:
+                            summary["failed"] += 1
+                        continue
+
+                    with conn.transaction():
+                        with conn.cursor() as cur:
+                            cur.execute(
+                                """
+                                UPDATE notification_outbox
+                                SET status = 'sent',
+                                    attempts = attempts + 1,
+                                    sent_at = NOW(),
+                                    last_error = NULL,
+                                    updated_at = NOW()
+                                WHERE id = %s
+                                """,
+                                (item.outbox_id,),
+                            )
+                    summary["sent"] += 1
+                    continue
+
+                if not has_token:
+                    summary["skipped"] += 1
+                    continue
+
                 target_chat: str | int | None = None
                 if item.channel == "telegram_channel":
                     if not has_channel:
@@ -458,6 +803,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 event_id=args.event_id,
                 limit=args.limit,
             )
+            if args.event_id is None:
+                output["reminders"] = enqueue_deadline_reminders(limit=args.limit)
         if do_send:
             output["deliver"] = deliver_pending_notifications(
                 limit=args.limit,
