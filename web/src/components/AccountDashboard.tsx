@@ -337,7 +337,7 @@ export function AccountDashboard({
         </form>
       </section>
 
-      <section className="account-card">
+      <section className="account-card" id="telegram">
         <h2>Link Telegram (One-Time Code)</h2>
         <p className="auth-sub">
           Connect your Telegram account so ExamTithi can send personal DM alerts for

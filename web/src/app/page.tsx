@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { getSessionUser } from "@/lib/auth";
 import {
   CATEGORY_LABELS,
   STAGE_LABELS,
@@ -12,6 +13,7 @@ import {
   getStageTone,
 } from "@/lib/i18n";
 import {
+  getBoardStats,
   getClosingSoonNotices,
   searchPublishedNotices,
 } from "@/lib/notices";
@@ -34,13 +36,61 @@ export default async function HomePage({ searchParams }: HomeProps) {
   const stage = params.stage?.trim() ?? "";
   const hasFilters = Boolean(q || category || stage);
 
-  const [closingSoon, notices] = await Promise.all([
+  const [closingSoon, notices, stats, sessionUser] = await Promise.all([
     hasFilters ? Promise.resolve([]) : getClosingSoonNotices(6),
     searchPublishedNotices({ q, category, stage, limit: 60 }),
+    getBoardStats(),
+    getSessionUser(),
   ]);
 
   return (
     <>
+      {!hasFilters ? (
+        <section className="hero-section" aria-labelledby="hero-heading">
+          <div className="hero-pill">
+            <span className="hero-dot" aria-hidden="true" />
+            <span>
+              {stats.activeSources} official sources watched &middot;{" "}
+              {stats.publishedNotices} verified notices
+            </span>
+          </div>
+          <h1 id="hero-heading" className="hero-title">
+            Never miss an official Indian exam date or deadline.
+          </h1>
+          <p className="hero-subtitle">
+            Verified notices, admit cards, results, and closing deadlines from
+            NTA, IBPS, JoSAA, PSEB, PU, NSP and more — with direct official
+            links and personal Telegram alerts.
+          </p>
+          <div className="hero-actions">
+            {sessionUser ? (
+              <Link className="btn-primary hero-cta" href="/account">
+                Manage My Alerts
+              </Link>
+            ) : (
+              <>
+                <Link className="btn-primary hero-cta" href="/signup">
+                  Get Started — Free
+                </Link>
+                <Link className="btn-secondary" href="/login">
+                  Sign in
+                </Link>
+              </>
+            )}
+            <a className="btn-ghost" href="#latest-notices">
+              Browse Latest Notices &darr;
+            </a>
+          </div>
+          <div className="hero-highlights">
+            <span>Official portal links only</span>
+            <span>&middot;</span>
+            <span>Verified PDF &amp; date extraction</span>
+            <span>&middot;</span>
+            <span>Free Telegram alerts</span>
+          </div>
+        </section>
+      ) : null}
+
       <form className="filter-strip" method="GET" action="/" role="search">
         <input
           type="search"
@@ -109,9 +159,13 @@ export default async function HomePage({ searchParams }: HomeProps) {
         </section>
       ) : null}
 
-      <section aria-labelledby="latest-heading">
+      <section id="latest-notices" aria-labelledby="latest-heading">
         <div className="section-head">
-          <h1 id="latest-heading">{t.latestTitle}</h1>
+          {hasFilters ? (
+            <h1 id="latest-heading">{t.latestTitle}</h1>
+          ) : (
+            <h2 id="latest-heading">{t.latestTitle}</h2>
+          )}
           <span>{t.latestSubtitle}</span>
         </div>
 

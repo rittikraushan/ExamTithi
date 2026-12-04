@@ -7,9 +7,9 @@ import {
 } from "next/font/google";
 import Link from "next/link";
 
+import { Navbar } from "@/components/Navbar";
 import { getSessionUser } from "@/lib/auth";
 import { getMessages } from "@/lib/i18n";
-import { getBoardStats } from "@/lib/notices";
 
 import "./globals.css";
 
@@ -64,11 +64,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const t = getMessages("en");
-  const [stats, sessionUser] = await Promise.all([
-    getBoardStats(),
-    getSessionUser(),
-  ]);
-  const firstName = sessionUser?.fullName?.trim().split(/\s+/)[0] || null;
+  const sessionUser = await getSessionUser();
 
   return (
     <html
@@ -76,36 +72,13 @@ export default async function RootLayout({
       className={`${sourceSerif.variable} ${notoSans.variable} ${notoDevanagari.variable} ${notoGurmukhi.variable}`}
     >
       <body>
-        <header className="masthead">
-          <div className="container">
-            <div className="masthead-top">
-              <Link className="brand" href="/">
-                {t.siteName}
-              </Link>
-              <span className="edition-meta">
-                {stats.activeSources} official sources watched &middot;{" "}
-                {stats.publishedNotices} verified notices &middot; {t.tagline}
-              </span>
-            </div>
-            <nav className="top-nav" aria-label="Primary">
-              <Link href="/">{t.navLatest}</Link>
-              <Link href="/#closing-soon">{t.navClosing}</Link>
-              <Link href="/exams">{t.navExams}</Link>
-              <Link href="/about#telegram">{t.navTelegram}</Link>
-              <Link href="/about">{t.navAbout}</Link>
-              {sessionUser ? (
-                <Link href="/account">
-                  {firstName ? `Account (${firstName})` : "Account"}
-                </Link>
-              ) : (
-                <>
-                  <Link href="/login">Sign in</Link>
-                  <Link href="/signup">Sign up</Link>
-                </>
-              )}
-            </nav>
-          </div>
-        </header>
+        <Navbar
+          user={
+            sessionUser
+              ? { fullName: sessionUser.fullName, email: sessionUser.email }
+              : null
+          }
+        />
 
         <main className="page-main">{children}</main>
 
