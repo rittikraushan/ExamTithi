@@ -19,6 +19,9 @@ web/.next/
 web/out/
 web/build/
 web/next-env.d.ts
+web/test-results/
+web/playwright-report/
+backups/
 *.tsbuildinfo
 
 # Secrets & local environment
