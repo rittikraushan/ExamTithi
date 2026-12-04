@@ -12,13 +12,18 @@ export function getDbPool(): Pool {
     }
     const useSsl =
       connectionString.includes("supabase.com") ||
-      connectionString.includes("sslmode=require");
+      connectionString.includes("sslmode=require") ||
+      connectionString.includes("sslmode=verify-ca") ||
+      connectionString.includes("sslmode=verify-full");
+    const strictVerify =
+      connectionString.includes("sslmode=verify-ca") ||
+      connectionString.includes("sslmode=verify-full");
     globalThis.__examtithiPool = new Pool({
       connectionString,
       max: 5,
       idleTimeoutMillis: 20_000,
       connectionTimeoutMillis: 10_000,
-      ssl: useSsl ? { rejectUnauthorized: true } : undefined,
+      ssl: useSsl ? { rejectUnauthorized: strictVerify } : undefined,
     });
   }
   return globalThis.__examtithiPool;
