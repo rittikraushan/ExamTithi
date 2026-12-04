@@ -7,6 +7,7 @@ import {
 } from "next/font/google";
 import Link from "next/link";
 
+import { getSessionUser } from "@/lib/auth";
 import { getMessages } from "@/lib/i18n";
 import { getBoardStats } from "@/lib/notices";
 
@@ -63,7 +64,11 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const t = getMessages("en");
-  const stats = await getBoardStats();
+  const [stats, sessionUser] = await Promise.all([
+    getBoardStats(),
+    getSessionUser(),
+  ]);
+  const firstName = sessionUser?.fullName?.trim().split(/\s+/)[0] || null;
 
   return (
     <html
@@ -88,6 +93,16 @@ export default async function RootLayout({
               <Link href="/exams">{t.navExams}</Link>
               <Link href="/about#telegram">{t.navTelegram}</Link>
               <Link href="/about">{t.navAbout}</Link>
+              {sessionUser ? (
+                <Link href="/account">
+                  {firstName ? `Account (${firstName})` : "Account"}
+                </Link>
+              ) : (
+                <>
+                  <Link href="/login">Sign in</Link>
+                  <Link href="/signup">Sign up</Link>
+                </>
+              )}
             </nav>
           </div>
         </header>

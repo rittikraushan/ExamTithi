@@ -67,3 +67,44 @@ test("handleTelegramUpdate handles /start, /exams, /subscribe, and /stop", async
   assert.ok(stopRes?.reply.includes("paused"));
   assert.equal(subs.size, 0);
 });
+
+test("handleTelegramUpdate links web account via /link <CODE> and /start <CODE>", async () => {
+  const { hashLinkCode } = await import("../src/lib/telegram.ts");
+  const expectedHash = hashLinkCode("AB12CD34");
+  const mockDb: TelegramDb = {
+    async upsertTelegramUser() {
+      return "00000000-0000-0000-0000-000000000011";
+    },
+    async linkTelegramAccount(_chatId, codeHash) {
+      if (codeHash === expectedHash) {
+        return { linked: true, displayName: "Rittik Raushan" };
+      }
+      return { linked: false };
+    },
+    async listCategoryCounts() {
+      return [];
+    },
+    async subscribeTelegram() {},
+    async stopTelegram() {
+      return 0;
+    },
+  };
+
+  const validRes = await handleTelegramUpdate(
+    { message: { chat: { id: 999 }, text: "/link ab12cd34" } },
+    mockDb,
+  );
+  assert.ok(validRes?.reply.includes("Linked to your ExamTithi account (Rittik Raushan)"));
+
+  const deepLinkRes = await handleTelegramUpdate(
+    { message: { chat: { id: 999 }, text: "/start AB12CD34" } },
+    mockDb,
+  );
+  assert.ok(deepLinkRes?.reply.includes("Linked to your ExamTithi account"));
+
+  const invalidRes = await handleTelegramUpdate(
+    { message: { chat: { id: 999 }, text: "/link WRONG999" } },
+    mockDb,
+  );
+  assert.ok(invalidRes?.reply.includes("Invalid or expired link code"));
+});

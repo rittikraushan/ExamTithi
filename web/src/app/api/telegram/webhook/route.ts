@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { dbQuery } from "@/lib/db";
+import { dbQuery, getDbPool } from "@/lib/db";
 import {
   handleTelegramUpdate,
   sendTelegramReply,
@@ -23,6 +23,86 @@ const pgTelegramDb: TelegramDb = {
       [chatId],
     );
     return rows[0].id;
+  },
+
+  async linkTelegramAccount(
+    chatId: number,
+    codeHash: string,
+  ): Promise<{ linked: boolean; displayName?: string }> {
+    const client = await getDbPool().connect();
+    try {
+      await client.query("BEGIN");
+      const targetRes = await client.query<{
+        id: string;
+        full_name: string | null;
+        email: string | null;
+      }>(
+        `
+        SELECT id::text AS id, full_name, email
+        FROM users
+        WHERE telegram_link_code_hash = $1
+          AND telegram_link_expires_at > NOW()
+          AND is_active = TRUE
+        LIMIT 1
+        FOR UPDATE
+        `,
+        [codeHash],
+      );
+      const target = targetRes.rows[0];
+      if (!target) {
+        await client.query("ROLLBACK");
+        return { linked: false };
+      }
+
+      // If this chatId was previously registered as an unlinked Telegram-only stub,
+      // move its subscriptions and release telegram_chat_id so linking never conflicts.
+      const existingStubRes = await client.query<{ id: string }>(
+        `
+        SELECT id::text AS id
+        FROM users
+        WHERE telegram_chat_id = $1
+          AND id <> $2::uuid
+        LIMIT 1
+        FOR UPDATE
+        `,
+        [chatId, target.id],
+      );
+      const stub = existingStubRes.rows[0];
+      if (stub) {
+        await client.query(
+          `
+          UPDATE users
+          SET telegram_chat_id = NULL, is_active = FALSE, updated_at = NOW()
+          WHERE id = $1::uuid
+          `,
+          [stub.id],
+        );
+      }
+
+      await client.query(
+        `
+        UPDATE users
+        SET
+          telegram_chat_id = $2,
+          telegram_link_code_hash = NULL,
+          telegram_link_expires_at = NULL,
+          updated_at = NOW()
+        WHERE id = $1::uuid
+        `,
+        [target.id, chatId],
+      );
+
+      await client.query("COMMIT");
+      return {
+        linked: true,
+        displayName: target.full_name || target.email || undefined,
+      };
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
   },
 
   async listCategoryCounts(): Promise<Array<{ category: string; count: number }>> {

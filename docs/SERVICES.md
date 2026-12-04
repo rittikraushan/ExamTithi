@@ -36,6 +36,6 @@ Record your confirmed versions from Step 0 terminal checks:
 
 ## 3. Later-Step Service Decisions (Leave Blank Until Reached)
 
-- **Step 11 — Login Provider (`Auth.js + Google` vs `Telegram-first`):** `PENDING (Step 11)`
+- **Step 11 — Login Provider (`Auth.js + Google` vs `Telegram-first`):** `Direct Email+Password (scrypt + HMAC httpOnly session) + Google OAuth 2.0 ($0 free, verified 2026-12-04: Supabase built-in email SMTP is limited to 2 emails/hr & team-members-only without custom SMTP, whereas direct Email+Password in Postgres + Google Cloud OAuth 2.0 has $0 cost, no credit card, and no email-sending blocker)`
 - **Step 12 — Email Sending Without Custom Domain:** `PENDING (Step 12)`
 - **Step 15 — Supabase Free Plan Backup/Restore Options:** `PENDING (Step 15)`

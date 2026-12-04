@@ -26,9 +26,21 @@ export interface TelegramUpdate {
 
 export interface TelegramDb {
   upsertTelegramUser(chatId: number): Promise<string>;
+  linkTelegramAccount?(
+    chatId: number,
+    codeHash: string,
+  ): Promise<{ linked: boolean; displayName?: string }>;
   listCategoryCounts(): Promise<Array<{ category: string; count: number }>>;
   subscribeTelegram(userId: string, category: string | null): Promise<void>;
   stopTelegram(userId: string): Promise<number>;
+}
+
+export function hashLinkCode(rawCode: string): string {
+  const normalized = rawCode
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+  return crypto.createHash("sha256").update(normalized).digest("hex");
 }
 
 export function verifySecretToken(
@@ -68,6 +80,28 @@ export async function handleTelegramUpdate(
 
   const { command, arg } = parseBotCommand(text);
 
+  if ((command === "/link" || command === "/start") && arg) {
+    if (!db.linkTelegramAccount) {
+      return {
+        chatId,
+        reply: "Account linking is not enabled right now.",
+      };
+    }
+    const result = await db.linkTelegramAccount(chatId, hashLinkCode(arg));
+    if (!result.linked) {
+      return {
+        chatId,
+        reply:
+          "Invalid or expired link code. Generate a fresh code on ExamTithi (/account) and send /link <CODE>.",
+      };
+    }
+    const label = result.displayName ? ` (${result.displayName})` : "";
+    return {
+      chatId,
+      reply: `Linked to your ExamTithi account${label}! Alerts for your saved exam preferences will arrive here. Use /stop anytime to pause.`,
+    };
+  }
+
   if (command === "/start") {
     await db.upsertTelegramUser(chatId);
     return {
@@ -80,6 +114,7 @@ export async function handleTelegramUpdate(
         "/exams - View active exam categories",
         "/subscribe all - Subscribe to all official notices",
         "/subscribe <category> - e.g. /subscribe nta",
+        "/link <CODE> - Link your ExamTithi web account",
         "/stop - Pause Telegram notifications",
       ].join("\n"),
     };
