@@ -8,7 +8,7 @@ import {
 import Link from "next/link";
 
 import { Navbar } from "@/components/Navbar";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, isAdminUser } from "@/lib/auth";
 import { getMessages } from "@/lib/i18n";
 
 import "./globals.css";
@@ -75,7 +75,11 @@ export default async function RootLayout({
         <Navbar
           user={
             sessionUser
-              ? { fullName: sessionUser.fullName, email: sessionUser.email }
+              ? {
+                  fullName: sessionUser.fullName,
+                  email: sessionUser.email,
+                  isAdmin: isAdminUser(sessionUser),
+                }
               : null
           }
         />

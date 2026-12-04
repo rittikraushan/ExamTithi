@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 interface NavbarUser {
   fullName: string | null;
   email: string | null;
+  isAdmin?: boolean;
 }
 
 interface NavbarProps {
@@ -160,6 +161,15 @@ export function Navbar({ user }: NavbarProps) {
                     >
                       Link Telegram Alerts
                     </Link>
+                    {user.isAdmin ? (
+                      <Link
+                        href="/admin"
+                        role="menuitem"
+                        onClick={() => setProfilePath(null)}
+                      >
+                        Admin Dashboard
+                      </Link>
+                    ) : null}
                   </div>
                   <div className="profile-dropdown-footer">
                     <button
@@ -252,6 +262,15 @@ export function Navbar({ user }: NavbarProps) {
                   >
                     Profile &amp; Preferences
                   </Link>
+                  {user.isAdmin ? (
+                    <Link
+                      className="btn-secondary"
+                      href="/admin"
+                      onClick={() => setMenuPath(null)}
+                    >
+                      Admin Dashboard
+                    </Link>
+                  ) : null}
                   <button
                     type="button"
                     className="btn-primary"

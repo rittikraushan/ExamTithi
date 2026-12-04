@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/i18n.test.ts tests/telegram.test.ts tests/auth.test.ts tests/ics.test.ts"
+    "test": "node --experimental-strip-types --test tests/i18n.test.ts tests/telegram.test.ts tests/auth.test.ts tests/ics.test.ts tests/admin.test.ts"
   },
   "dependencies": {
     "@types/pg": "^8.23.1",

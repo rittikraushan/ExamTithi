@@ -158,3 +158,20 @@ export function generateTelegramLinkCode(): { code: string; hash: string } {
     hash: hashTelegramLinkCode(code),
   };
 }
+
+export function isAdminUser(
+  user: Pick<AuthenticatedUser, "role" | "email"> | null | undefined,
+  adminEmailEnv: string | undefined = process.env.ADMIN_EMAIL,
+): boolean {
+  if (!user) {
+    return false;
+  }
+  if (user.role === "admin") {
+    return true;
+  }
+  const configuredEmail = adminEmailEnv?.trim().toLowerCase();
+  if (!configuredEmail || !user.email) {
+    return false;
+  }
+  return user.email.trim().toLowerCase() === configuredEmail;
+}
