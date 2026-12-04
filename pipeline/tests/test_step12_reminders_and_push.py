@@ -78,7 +78,10 @@ def test_format_reminder_messages_and_web_push_payload() -> None:
         application_end_date="2026-04-15",
         exam_date="2026-05-20",
         source_name="NTA CUET",
-        web_push_subscription={"endpoint": "https://push.example/1", "keys": {"p256dh": "a", "auth": "b"}},
+        web_push_subscription={
+            "endpoint": "https://push.example/1",
+            "keys": {"p256dh": "a", "auth": "b"},
+        },
     )
 
     msg = notify.format_event_message(item)

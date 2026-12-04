@@ -75,7 +75,9 @@ def format_event_message(item: OutboxItem) -> str:
     return "\n".join(lines)[:4000]
 
 
-def format_web_push_payload(item: OutboxItem, site_url: str = "https://examtithi.vercel.app") -> dict[str, str]:
+def format_web_push_payload(
+    item: OutboxItem, site_url: str = "https://examtithi.vercel.app"
+) -> dict[str, str]:
     """Build a concise JSON payload for the browser Web Push service worker."""
     prefix = _reminder_prefix(item.reminder_kind)
     parts = [f"{item.source_name} · {item.stage.replace('_', ' ').title()}"]
