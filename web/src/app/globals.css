@@ -1081,3 +1081,85 @@ footer.site-footer {
   font-weight: 600;
   background: var(--bg-paper);
 }
+
+/* Floating PWA Install Popup */
+.pwa-banner {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 60;
+  width: calc(100% - 32px);
+  max-width: 340px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-rule);
+  border-radius: 10px;
+  padding: 14px;
+  box-shadow: 0 12px 28px rgba(28, 27, 25, 0.16);
+}
+
+.pwa-banner-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pwa-banner-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pwa-banner-icon {
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.pwa-banner-title {
+  display: block;
+  font-size: 14px;
+  color: var(--ink-primary);
+}
+
+.pwa-banner-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+
+.pwa-banner-hint {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  background: var(--bg-paper);
+  border: 1px solid var(--border-rule);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ink-primary);
+}
+
+.pwa-close-btn {
+  background: transparent;
+  border: none;
+  color: var(--ink-muted);
+  font-size: 20px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.pwa-close-btn:hover {
+  color: var(--ink-primary);
+}
+
+.pwa-banner-actions {
+  margin-top: 12px;
+  display: flex;
+  gap: 8px;
+}
+
+.pwa-install-btn,
+.pwa-later-btn {
+  padding: 7px 12px;
+  font-size: 13px;
+}

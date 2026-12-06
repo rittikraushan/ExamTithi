@@ -94,6 +94,196 @@ def format_web_push_payload(
     }
 
 
+def _insert_outbox_row(
+    cur: Any,
+    *,
+    event_id: int,
+    user_id: str | None,
+    channel: str,
+    reminder_kind: str,
+    idempotency_key: str,
+) -> bool:
+    """Insert an idempotent outbox row; returns True when newly queued."""
+    if channel == "telegram_channel":
+        if reminder_kind == "instant":
+            cur.execute(
+                """
+                INSERT INTO notification_outbox (
+                    event_id, user_id, channel, reminder_kind, idempotency_key, status
+                )
+                VALUES (%s, NULL, 'telegram_channel', 'instant', %s, 'pending')
+                ON CONFLICT DO NOTHING
+                RETURNING id
+                """,
+                (event_id, idempotency_key),
+            )
+        else:
+            cur.execute(
+                """
+                INSERT INTO notification_outbox (
+                    event_id, user_id, channel, reminder_kind, idempotency_key, status
+                )
+                VALUES (%s, NULL, 'telegram_channel', %s, %s, 'pending')
+                ON CONFLICT DO NOTHING
+                RETURNING id
+                """,
+                (event_id, reminder_kind, idempotency_key),
+            )
+    elif channel == "telegram_dm":
+        if reminder_kind == "instant":
+            cur.execute(
+                """
+                INSERT INTO notification_outbox (
+                    event_id, user_id, channel, reminder_kind, idempotency_key, status
+                )
+                VALUES (%s, %s, 'telegram_dm', 'instant', %s, 'pending')
+                ON CONFLICT DO NOTHING
+                RETURNING id
+                """,
+                (event_id, str(user_id), idempotency_key),
+            )
+        else:
+            cur.execute(
+                """
+                INSERT INTO notification_outbox (
+                    event_id, user_id, channel, reminder_kind, idempotency_key, status
+                )
+                VALUES (%s, %s, 'telegram_dm', %s, %s, 'pending')
+                ON CONFLICT DO NOTHING
+                RETURNING id
+                """,
+                (event_id, str(user_id), reminder_kind, idempotency_key),
+            )
+    elif channel == "web_push":
+        if reminder_kind == "instant":
+            cur.execute(
+                """
+                INSERT INTO notification_outbox (
+                    event_id, user_id, channel, reminder_kind, idempotency_key, status
+                )
+                VALUES (%s, %s, 'web_push', 'instant', %s, 'pending')
+                ON CONFLICT DO NOTHING
+                RETURNING id
+                """,
+                (event_id, str(user_id), idempotency_key),
+            )
+        else:
+            cur.execute(
+                """
+                INSERT INTO notification_outbox (
+                    event_id, user_id, channel, reminder_kind, idempotency_key, status
+                )
+                VALUES (%s, %s, 'web_push', %s, %s, 'pending')
+                ON CONFLICT DO NOTHING
+                RETURNING id
+                """,
+                (event_id, str(user_id), reminder_kind, idempotency_key),
+            )
+    else:
+        raise ValueError(f"Unsupported notification channel: {channel!r}")
+    return cur.fetchone() is not None
+
+
+def _fetch_matched_users(
+    cur: Any,
+    *,
+    sub_channel: str,
+    exam_id: Any,
+    src_category: str,
+) -> list[str]:
+    """Return active user IDs subscribed to `sub_channel` matching an event."""
+    if sub_channel == "telegram":
+        cur.execute(
+            """
+            SELECT DISTINCT u.id
+            FROM subscriptions sub
+            JOIN users u ON u.id = sub.user_id
+            WHERE sub.channel = 'telegram'
+              AND sub.is_enabled = TRUE
+              AND u.is_active = TRUE
+              AND u.telegram_chat_id IS NOT NULL
+              AND (sub.exam_id IS NULL OR sub.exam_id = %s)
+              AND (sub.category IS NULL OR sub.category = %s)
+              AND (sub.state_code IS NULL OR u.state_code IS NULL
+                   OR sub.state_code = u.state_code)
+            """,
+            (exam_id, src_category),
+        )
+    elif sub_channel == "web_push":
+        cur.execute(
+            """
+            SELECT DISTINCT u.id
+            FROM subscriptions sub
+            JOIN users u ON u.id = sub.user_id
+            WHERE sub.channel = 'web_push'
+              AND sub.is_enabled = TRUE
+              AND u.is_active = TRUE
+              AND u.web_push_subscription IS NOT NULL
+              AND (sub.exam_id IS NULL OR sub.exam_id = %s)
+              AND (sub.category IS NULL OR sub.category = %s)
+              AND (sub.state_code IS NULL OR u.state_code IS NULL
+                   OR sub.state_code = u.state_code)
+            """,
+            (exam_id, src_category),
+        )
+    else:
+        raise ValueError(f"Unsupported subscription channel: {sub_channel!r}")
+    return [str(row[0]) for row in cur.fetchall()]
+
+
+def _enqueue_for_event(
+    cur: Any,
+    *,
+    event_id: int,
+    exam_id: Any,
+    src_category: str,
+    reminder_kind: str,
+    include_channel: bool,
+) -> tuple[int, int, int]:
+    """Enqueue channel, Telegram DM, and Web Push outbox rows for one event."""
+    ch_added = 0
+    dm_added = 0
+    wp_added = 0
+
+    if include_channel and _insert_outbox_row(
+        cur,
+        event_id=event_id,
+        user_id=None,
+        channel="telegram_channel",
+        reminder_kind=reminder_kind,
+        idempotency_key=f"tg_ch:{event_id}:{reminder_kind}",
+    ):
+        ch_added += 1
+
+    for uid in _fetch_matched_users(
+        cur, sub_channel="telegram", exam_id=exam_id, src_category=src_category
+    ):
+        if _insert_outbox_row(
+            cur,
+            event_id=event_id,
+            user_id=uid,
+            channel="telegram_dm",
+            reminder_kind=reminder_kind,
+            idempotency_key=f"tg_dm:{event_id}:{uid}:{reminder_kind}",
+        ):
+            dm_added += 1
+
+    for uid in _fetch_matched_users(
+        cur, sub_channel="web_push", exam_id=exam_id, src_category=src_category
+    ):
+        if _insert_outbox_row(
+            cur,
+            event_id=event_id,
+            user_id=uid,
+            channel="web_push",
+            reminder_kind=reminder_kind,
+            idempotency_key=f"wp:{event_id}:{uid}:{reminder_kind}",
+        ):
+            wp_added += 1
+
+    return ch_added, dm_added, wp_added
+
+
 def enqueue_notifications_for_published_events(
     database_url: str | None = None,
     *,
@@ -101,7 +291,7 @@ def enqueue_notifications_for_published_events(
     include_channel: bool = True,
     limit: int = 50,
 ) -> dict[str, int]:
-    """Match published events to active Telegram subscribers and enqueue idempotent outbox rows."""
+    """Match published events to active subscribers and enqueue idempotent outbox rows."""
     load_env()
     channel_enqueued = 0
     dm_enqueued = 0
@@ -133,85 +323,17 @@ def enqueue_notifications_for_published_events(
                 events_matched = len(events)
 
                 for ev_id, exam_id, src_category in events:
-                    if include_channel:
-                        ch_key = f"tg_ch:{int(ev_id)}:instant"
-                        cur.execute(
-                            """
-                            INSERT INTO notification_outbox (
-                                event_id, user_id, channel, reminder_kind, idempotency_key, status
-                            )
-                            VALUES (%s, NULL, 'telegram_channel', 'instant', %s, 'pending')
-                            ON CONFLICT DO NOTHING
-                            RETURNING id
-                            """,
-                            (int(ev_id), ch_key),
-                        )
-                        if cur.fetchone() is not None:
-                            channel_enqueued += 1
-
-                    cur.execute(
-                        """
-                        SELECT DISTINCT u.id
-                        FROM subscriptions sub
-                        JOIN users u ON u.id = sub.user_id
-                        WHERE sub.channel = 'telegram'
-                          AND sub.is_enabled = TRUE
-                          AND u.is_active = TRUE
-                          AND u.telegram_chat_id IS NOT NULL
-                          AND (sub.exam_id IS NULL OR sub.exam_id = %s)
-                          AND (sub.category IS NULL OR sub.category = %s)
-                          AND (sub.state_code IS NULL OR u.state_code IS NULL
-                               OR sub.state_code = u.state_code)
-                        """,
-                        (exam_id, src_category),
+                    c, d, w = _enqueue_for_event(
+                        cur,
+                        event_id=int(ev_id),
+                        exam_id=exam_id,
+                        src_category=str(src_category),
+                        reminder_kind="instant",
+                        include_channel=include_channel,
                     )
-                    for (user_id,) in cur.fetchall():
-                        dm_key = f"tg_dm:{int(ev_id)}:{user_id}:instant"
-                        cur.execute(
-                            """
-                            INSERT INTO notification_outbox (
-                                event_id, user_id, channel, reminder_kind, idempotency_key, status
-                            )
-                            VALUES (%s, %s, 'telegram_dm', 'instant', %s, 'pending')
-                            ON CONFLICT DO NOTHING
-                            RETURNING id
-                            """,
-                            (int(ev_id), str(user_id), dm_key),
-                        )
-                        if cur.fetchone() is not None:
-                            dm_enqueued += 1
-
-                    cur.execute(
-                        """
-                        SELECT DISTINCT u.id
-                        FROM subscriptions sub
-                        JOIN users u ON u.id = sub.user_id
-                        WHERE sub.channel = 'web_push'
-                          AND sub.is_enabled = TRUE
-                          AND u.is_active = TRUE
-                          AND u.web_push_subscription IS NOT NULL
-                          AND (sub.exam_id IS NULL OR sub.exam_id = %s)
-                          AND (sub.category IS NULL OR sub.category = %s)
-                          AND (sub.state_code IS NULL OR u.state_code IS NULL
-                               OR sub.state_code = u.state_code)
-                        """,
-                        (exam_id, src_category),
-                    )
-                    for (user_id,) in cur.fetchall():
-                        wp_key = f"wp:{int(ev_id)}:{user_id}:instant"
-                        cur.execute(
-                            """
-                            INSERT INTO notification_outbox (
-                                event_id, user_id, channel, reminder_kind, idempotency_key, status
-                            )
-                            VALUES (%s, %s, 'web_push', 'instant', %s, 'pending')
-                            ON CONFLICT DO NOTHING
-                            RETURNING id
-                            """,
-                            (int(ev_id), str(user_id), wp_key),
-                        )
-                        if cur.fetchone() is not None:
-                            web_push_enqueued += 1
+                    channel_enqueued += c
+                    dm_enqueued += d
+                    web_push_enqueued += w
 
     result = {
         "events_matched": events_matched,
@@ -266,95 +388,24 @@ def enqueue_deadline_reminders(
                     reminder_kind = REMINDER_DAYS_MAP.get(int(days_left))
                     if not reminder_kind:
                         continue
-
-                    if include_channel:
-                        ch_key = f"tg_ch:{int(ev_id)}:{reminder_kind}"
-                        cur.execute(
-                            """
-                            INSERT INTO notification_outbox (
-                                event_id, user_id, channel, reminder_kind, idempotency_key, status
-                            )
-                            VALUES (%s, NULL, 'telegram_channel', %s, %s, 'pending')
-                            ON CONFLICT DO NOTHING
-                            RETURNING id
-                            """,
-                            (int(ev_id), reminder_kind, ch_key),
-                        )
-                        if cur.fetchone() is not None:
-                            channel_enqueued += 1
-
-                    cur.execute(
-                        """
-                        SELECT DISTINCT u.id
-                        FROM subscriptions sub
-                        JOIN users u ON u.id = sub.user_id
-                        WHERE sub.channel = 'telegram'
-                          AND sub.is_enabled = TRUE
-                          AND u.is_active = TRUE
-                          AND u.telegram_chat_id IS NOT NULL
-                          AND (sub.exam_id IS NULL OR sub.exam_id = %s)
-                          AND (sub.category IS NULL OR sub.category = %s)
-                          AND (sub.state_code IS NULL OR u.state_code IS NULL
-                               OR sub.state_code = u.state_code)
-                        """,
-                        (exam_id, src_category),
+                    c, d, w = _enqueue_for_event(
+                        cur,
+                        event_id=int(ev_id),
+                        exam_id=exam_id,
+                        src_category=str(src_category),
+                        reminder_kind=reminder_kind,
+                        include_channel=include_channel,
                     )
-                    for (user_id,) in cur.fetchall():
-                        dm_key = f"tg_dm:{int(ev_id)}:{user_id}:{reminder_kind}"
-                        cur.execute(
-                            """
-                            INSERT INTO notification_outbox (
-                                event_id, user_id, channel, reminder_kind, idempotency_key, status
-                            )
-                            VALUES (%s, %s, 'telegram_dm', %s, %s, 'pending')
-                            ON CONFLICT DO NOTHING
-                            RETURNING id
-                            """,
-                            (int(ev_id), str(user_id), reminder_kind, dm_key),
-                        )
-                        if cur.fetchone() is not None:
-                            dm_enqueued += 1
+                    channel_enqueued += c
+                    dm_enqueued += d
+                    web_push_enqueued += w
 
-                    cur.execute(
-                        """
-                        SELECT DISTINCT u.id
-                        FROM subscriptions sub
-                        JOIN users u ON u.id = sub.user_id
-                        WHERE sub.channel = 'web_push'
-                          AND sub.is_enabled = TRUE
-                          AND u.is_active = TRUE
-                          AND u.web_push_subscription IS NOT NULL
-                          AND (sub.exam_id IS NULL OR sub.exam_id = %s)
-                          AND (sub.category IS NULL OR sub.category = %s)
-                          AND (sub.state_code IS NULL OR u.state_code IS NULL
-                               OR sub.state_code = u.state_code)
-                        """,
-                        (exam_id, src_category),
-                    )
-                    for (user_id,) in cur.fetchall():
-                        wp_key = f"wp:{int(ev_id)}:{user_id}:{reminder_kind}"
-                        cur.execute(
-                            """
-                            INSERT INTO notification_outbox (
-                                event_id, user_id, channel, reminder_kind, idempotency_key, status
-                            )
-                            VALUES (%s, %s, 'web_push', %s, %s, 'pending')
-                            ON CONFLICT DO NOTHING
-                            RETURNING id
-                            """,
-                            (int(ev_id), str(user_id), reminder_kind, wp_key),
-                        )
-                        if cur.fetchone() is not None:
-                            web_push_enqueued += 1
-
-    result = {
+    return {
         "events_matched": events_matched,
         "channel_enqueued": channel_enqueued,
         "dm_enqueued": dm_enqueued,
+        "web_push_enqueued": web_push_enqueued,
     }
-    if web_push_enqueued > 0:
-        result["web_push_enqueued"] = web_push_enqueued
-    return result
 
 
 def deliver_pending_notifications(

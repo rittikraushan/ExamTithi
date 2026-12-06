@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import {
   Noto_Sans,
   Noto_Sans_Devanagari,
@@ -8,6 +8,7 @@ import {
 import Link from "next/link";
 
 import { Navbar } from "@/components/Navbar";
+import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import { getSessionUser, isAdminUser } from "@/lib/auth";
 import { getMessages } from "@/lib/i18n";
 
@@ -43,6 +44,10 @@ const notoGurmukhi = Noto_Sans_Gurmukhi({
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://examtithi.vercel.app";
 
+export const viewport: Viewport = {
+  themeColor: "#1F5C3A",
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
@@ -51,6 +56,20 @@ export const metadata: Metadata = {
   },
   description:
     "Calm, verified Indian exam notice board covering official universities, NTA, boards, banking, and scholarships with direct source links.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "ExamTithi",
+  },
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
   alternates: {
     types: {
       "application/rss+xml": "/rss.xml",
@@ -97,6 +116,8 @@ export default async function RootLayout({
             </div>
           </div>
         </footer>
+
+        <PwaInstallPrompt />
       </body>
     </html>
   );

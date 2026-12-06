@@ -9,7 +9,13 @@ import {
   type EligibilityVerdict,
   type QualificationLevel,
 } from "@/lib/eligibility";
-import { CATEGORY_LABELS, formatReadableDate, getCategoryLabel } from "@/lib/i18n";
+import {
+  CATEGORY_LABELS,
+  QUALIFICATION_OPTIONS,
+  STATE_OPTIONS,
+  formatReadableDate,
+  getCategoryLabel,
+} from "@/lib/i18n";
 
 interface EligibilityCheckerProps {
   notices: EligibilityNoticeInput[];
@@ -23,18 +29,6 @@ const VERDICT_ORDER: Record<EligibilityVerdict, number> = {
   check_official: 1,
   not_eligible: 2,
 };
-
-const STATE_OPTIONS = [
-  { value: "", label: "All India / Any State" },
-  { value: "BR", label: "Bihar" },
-  { value: "CH", label: "Chandigarh" },
-  { value: "HR", label: "Haryana" },
-  { value: "PB", label: "Punjab" },
-  { value: "RJ", label: "Rajasthan" },
-  { value: "DL", label: "Delhi" },
-  { value: "UP", label: "Uttar Pradesh" },
-  { value: "MH", label: "Maharashtra" },
-];
 
 export function EligibilityChecker({
   notices,
@@ -110,11 +104,11 @@ export function EligibilityChecker({
               value={qualification}
               onChange={(e) => setQualification(e.target.value as QualificationLevel)}
             >
-              <option value="">Any / Not selected</option>
-              <option value="10th">Class 10 (Matric)</option>
-              <option value="12th">Class 12 (10+2 / Intermediate)</option>
-              <option value="graduate">Graduate / Bachelor&apos;s</option>
-              <option value="postgraduate">Postgraduate / Master&apos;s</option>
+              {QUALIFICATION_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
           </div>
 

@@ -40,3 +40,36 @@ test("mobile viewport shows hamburger menu and opens navigation drawer", async (
     page.getByRole("dialog", { name: /mobile navigation/i }),
   ).toBeVisible();
 });
+
+test("PWA manifest is valid and install popup appears on every 2nd visit", async ({
+  page,
+  request,
+}) => {
+  const manifestRes = await request.get("/manifest.webmanifest");
+  expect(manifestRes.status()).toBe(200);
+  const manifest = (await manifestRes.json()) as {
+    short_name: string;
+    display: string;
+  };
+  expect(manifest.short_name).toBe("ExamTithi");
+  expect(manifest.display).toBe("standalone");
+
+  // Visit 1: popup must stay hidden once visit count is recorded
+  await page.goto("/", { waitUntil: "load" });
+  await page.waitForFunction(
+    () => window.localStorage.getItem("examtithi_visit_count") === "1",
+  );
+  await page.waitForTimeout(600);
+  await expect(
+    page.getByRole("dialog", { name: /install examtithi app/i }),
+  ).toHaveCount(0);
+
+  // Visit 2 (new session): popup must appear
+  await page.evaluate(() => {
+    window.sessionStorage.clear();
+  });
+  await page.reload({ waitUntil: "load" });
+  await expect(
+    page.getByRole("dialog", { name: /install examtithi app/i }),
+  ).toBeVisible({ timeout: 10_000 });
+});

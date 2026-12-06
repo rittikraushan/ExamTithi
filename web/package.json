@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/i18n.test.ts tests/telegram.test.ts tests/auth.test.ts tests/ics.test.ts tests/admin.test.ts tests/security.test.ts tests/eligibility.test.ts",
+    "test": "node --experimental-strip-types --test tests/i18n.test.ts tests/telegram.test.ts tests/auth.test.ts tests/ics.test.ts tests/admin.test.ts tests/security.test.ts tests/eligibility.test.ts tests/pwa.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

@@ -37,6 +37,27 @@ export const STAGE_ORDER: readonly string[] = [
   "other",
 ];
 
+export const STATE_OPTIONS = [
+  { value: "", label: "All India / Any State" },
+  { value: "BR", label: "Bihar" },
+  { value: "CH", label: "Chandigarh" },
+  { value: "DL", label: "Delhi" },
+  { value: "HR", label: "Haryana" },
+  { value: "MH", label: "Maharashtra" },
+  { value: "PB", label: "Punjab" },
+  { value: "RJ", label: "Rajasthan" },
+  { value: "UP", label: "Uttar Pradesh" },
+  { value: "OTHER", label: "Other State" },
+] as const;
+
+export const QUALIFICATION_OPTIONS = [
+  { value: "", label: "Any / Not specified" },
+  { value: "10th", label: "Class 10 (Matric)" },
+  { value: "12th", label: "Class 12 (10+2 / Intermediate)" },
+  { value: "graduate", label: "Graduate / Bachelor's" },
+  { value: "postgraduate", label: "Postgraduate / Master's" },
+] as const;
+
 export const MESSAGES = {
   en: {
     siteName: "ExamTithi",
