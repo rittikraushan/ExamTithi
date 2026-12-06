@@ -115,6 +115,7 @@ export function Navbar({ user }: NavbarProps) {
           <Link href="/#latest-notices">Latest Notices</Link>
           <Link href="/#closing-soon">Closing Soon</Link>
           <Link href="/exams">Exams &amp; Boards</Link>
+          <Link href="/eligibility">Eligibility</Link>
           <Link href="/about#telegram">Telegram</Link>
           <Link href="/about">About</Link>
         </nav>
@@ -239,6 +240,9 @@ export function Navbar({ user }: NavbarProps) {
               </Link>
               <Link href="/exams" onClick={() => setMenuPath(null)}>
                 Exams &amp; Boards
+              </Link>
+              <Link href="/eligibility" onClick={() => setMenuPath(null)}>
+                Eligibility Checker
               </Link>
               <Link href="/about#telegram" onClick={() => setMenuPath(null)}>
                 Telegram Alerts

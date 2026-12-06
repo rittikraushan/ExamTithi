@@ -18,7 +18,7 @@ test("public pages and health endpoint render without console errors", async ({
     page.getByRole("heading", { level: 1 }),
   ).toContainText(/Never miss an official Indian exam date/i);
 
-  for (const path of ["/exams", "/about", "/privacy", "/terms", "/contact", "/login", "/signup"]) {
+  for (const path of ["/exams", "/eligibility", "/about", "/privacy", "/terms", "/contact", "/login", "/signup"]) {
     const res = await page.goto(path, { waitUntil: "domcontentloaded" });
     expect(res?.status()).toBe(200);
   }
