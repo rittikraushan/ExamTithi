@@ -43,50 +43,94 @@ export default async function HomePage({ searchParams }: HomeProps) {
     getSessionUser(),
   ]);
 
+  const activeSources = stats.activeSources;
+  const publishedNotices =
+    stats.publishedNotices > 0 ? stats.publishedNotices : notices.length;
+
+  const quickCategories: Array<{ key: string; label: string }> = [
+    { key: "nta", label: "NTA & Counselling" },
+    { key: "state_psc", label: "State PSCs" },
+    { key: "banking", label: "Banking" },
+    { key: "university", label: "Universities" },
+    { key: "board", label: "School Boards" },
+    { key: "scholarship", label: "Scholarships" },
+  ];
+
   return (
     <>
       {!hasFilters ? (
         <section className="hero-section" aria-labelledby="hero-heading">
-          <div className="hero-pill">
-            <span className="hero-dot" aria-hidden="true" />
-            <span>
-              {stats.activeSources} official sources watched &middot;{" "}
-              {stats.publishedNotices} verified notices
-            </span>
-          </div>
-          <h1 id="hero-heading" className="hero-title">
-            Never miss an official Indian exam date or deadline.
-          </h1>
-          <p className="hero-subtitle">
-            Verified notices, admit cards, results, and closing deadlines from
-            NTA, IBPS, JoSAA, PSEB, PU, NSP and more — with direct official
-            links and personal Telegram alerts.
-          </p>
-          <div className="hero-actions">
-            {sessionUser ? (
-              <Link className="btn-primary hero-cta" href="/account">
-                Manage My Alerts
-              </Link>
-            ) : (
-              <>
-                <Link className="btn-primary hero-cta" href="/signup">
-                  Get Started — Free
+          <div className="hero-grid">
+            <div className="hero-copy">
+              <div className="hero-pill">
+                <span className="hero-dot" aria-hidden="true" />
+                <span>
+                  {activeSources} official sources watched &middot;{" "}
+                  {publishedNotices} verified notices
+                </span>
+              </div>
+              <h1 id="hero-heading" className="hero-title">
+                Never miss an official Indian exam date or deadline.
+              </h1>
+              <p className="hero-subtitle">
+                Verified notices, admit cards, results, and closing deadlines
+                from NTA, BPSC, HPSC, RPSC, IBPS, JoSAA, PSEB, PU &amp; NSP —
+                with direct official portal links and instant alerts.
+              </p>
+              <div className="hero-actions">
+                {sessionUser ? (
+                  <Link className="btn-primary hero-cta" href="/account">
+                    Manage My Alerts
+                  </Link>
+                ) : (
+                  <>
+                    <Link className="btn-primary hero-cta" href="/signup">
+                      Get Started — Free
+                    </Link>
+                    <Link className="btn-secondary" href="/login">
+                      Sign in
+                    </Link>
+                  </>
+                )}
+                <a className="btn-ghost" href="#latest-notices">
+                  Browse Latest Notices &darr;
+                </a>
+              </div>
+              <ul className="hero-highlights">
+                <li>Official portal links only</li>
+                <li>Verified PDF dates</li>
+                <li>Telegram &amp; Web Push alerts</li>
+              </ul>
+            </div>
+
+            <aside className="hero-aside" aria-label="Quick tools and streams">
+              <div className="hero-aside-title">Browse by Exam Stream</div>
+              <div className="hero-chip-grid">
+                {quickCategories.map((cat) => (
+                  <Link
+                    key={cat.key}
+                    href={`/?category=${cat.key}`}
+                    className="hero-stream-chip"
+                  >
+                    {cat.label}
+                  </Link>
+                ))}
+              </div>
+              <div className="hero-tool-links">
+                <Link className="hero-tool-card" href="/eligibility">
+                  <strong>Exam Eligibility Checker &rarr;</strong>
+                  <span>Match notices by qualification, age &amp; state</span>
                 </Link>
-                <Link className="btn-secondary" href="/login">
-                  Sign in
+                <Link className="hero-tool-card" href="/exams">
+                  <strong>
+                    {activeSources > 0
+                      ? `All Watched Portals (${activeSources}) →`
+                      : "All Watched Portals →"}
+                  </strong>
+                  <span>View timelines and notice counts per board</span>
                 </Link>
-              </>
-            )}
-            <a className="btn-ghost" href="#latest-notices">
-              Browse Latest Notices &darr;
-            </a>
-          </div>
-          <div className="hero-highlights">
-            <span>Official portal links only</span>
-            <span>&middot;</span>
-            <span>Verified PDF &amp; date extraction</span>
-            <span>&middot;</span>
-            <span>Free Telegram alerts</span>
+              </div>
+            </aside>
           </div>
         </section>
       ) : null}
@@ -115,7 +159,7 @@ export default async function HomePage({ searchParams }: HomeProps) {
             </option>
           ))}
         </select>
-        <button type="submit" className="btn-primary">
+        <button type="submit" className="btn-primary filter-submit">
           {t.filterButton}
         </button>
       </form>
@@ -127,36 +171,36 @@ export default async function HomePage({ searchParams }: HomeProps) {
         </p>
       ) : null}
 
-      {!hasFilters ? (
+      {!hasFilters && closingSoon.length > 0 ? (
         <section id="closing-soon" aria-labelledby="closing-heading">
           <div className="section-head">
             <h2 id="closing-heading">{t.closingSoonTitle}</h2>
             <span>{t.closingSoonSubtitle}</span>
           </div>
-          {closingSoon.length === 0 ? (
-            <div className="panel">{t.closingEmpty}</div>
-          ) : (
-            <div className="closing-grid">
-              {closingSoon.map((item) => {
-                const cd = daysUntilDeadline(item.applicationEndDate);
-                return (
-                  <article className="closing-item" key={item.id}>
-                    <div className="countdown">
-                      {cd?.label ?? "Deadline"} &middot;{" "}
-                      {formatReadableDate(item.applicationEndDate)}
-                    </div>
-                    <h3>
-                      <Link href={`/notices/${item.id}`}>{item.title}</Link>
-                    </h3>
-                    <div className="meta">
-                      {item.sourceName} &middot; {getStageLabel(item.stage)}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
+          <div className="closing-grid">
+            {closingSoon.map((item) => {
+              const cd = daysUntilDeadline(item.applicationEndDate);
+              return (
+                <article className="closing-item" key={item.id}>
+                  <div className="countdown">
+                    {cd?.label ?? "Deadline"} &middot;{" "}
+                    {formatReadableDate(item.applicationEndDate)}
+                  </div>
+                  <h3>
+                    <Link href={`/notices/${item.id}`}>{item.title}</Link>
+                  </h3>
+                  <div className="meta">
+                    {item.sourceName} &middot; {getStageLabel(item.stage)}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         </section>
+      ) : !hasFilters ? (
+        <div id="closing-soon" className="closing-inline-note">
+          <strong>Closing Soon:</strong> {t.closingEmpty}
+        </div>
       ) : null}
 
       <section id="latest-notices" aria-labelledby="latest-heading">

@@ -20,7 +20,7 @@ export function getDbPool(): Pool {
       connectionString.includes("sslmode=verify-full");
     globalThis.__examtithiPool = new Pool({
       connectionString,
-      max: 5,
+      max: 2,
       idleTimeoutMillis: 20_000,
       connectionTimeoutMillis: 10_000,
       ssl: useSsl ? { rejectUnauthorized: strictVerify } : undefined,
@@ -34,6 +34,20 @@ export async function dbQuery<T extends QueryResultRow = QueryResultRow>(
   params: unknown[] = [],
 ): Promise<T[]> {
   const pool = getDbPool();
-  const result = await pool.query<T>(sql, params);
-  return result.rows;
+  try {
+    const result = await pool.query<T>(sql, params);
+    return result.rows;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (
+      msg.includes("MaxClientsInSessionMode") ||
+      msg.includes("Connection terminated") ||
+      msg.includes("timeout")
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const retry = await pool.query<T>(sql, params);
+      return retry.rows;
+    }
+    throw err;
+  }
 }

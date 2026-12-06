@@ -68,7 +68,7 @@ export const MESSAGES = {
     navTelegram: "Telegram Alerts",
     navAbout: "About & Disclaimer",
     searchPlaceholder:
-      "Search exam, board, or notice (e.g. CUET, IBPS, PSEB, Datesheet)...",
+      "Search exam, board, or notice (CUET, BPSC, IBPS)...",
     allCategories: "All Categories",
     allStages: "All Stages",
     filterButton: "Filter",
