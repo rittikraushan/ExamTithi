@@ -124,11 +124,14 @@ def test_execute_all_sources_continues_when_one_source_fails(
             raise FetchHttpError("https://www.ibps.in/", 503)
         return {"source_key": source_key, "mode": "dry_run", "items_found": 5}
 
+    from examtithi.sources.registry import list_sources
+
+    expected_total = len(list_sources())
     monkeypatch.setattr("examtithi.run.execute_source_run", fake_run)
     fetcher = PoliteFetcher(per_domain_delay=0.0)
     summary = execute_all_sources(dry_run=True, fetcher=fetcher)
-    assert summary["total_sources"] == 10
-    assert summary["succeeded"] == 9
+    assert summary["total_sources"] == expected_total
+    assert summary["succeeded"] == expected_total - 1
     assert summary["failed"] == 1
 
 
