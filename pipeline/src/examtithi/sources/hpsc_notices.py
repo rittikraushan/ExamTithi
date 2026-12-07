@@ -20,6 +20,7 @@ class HpscNoticesSource(Source):
     official_url = "https://hpsc.gov.in/en-us/Instructions"
     allowed_domain = "hpsc.gov.in"
     page_type = "html_list"
+    fetch_mode = "self_hosted"
     min_expected_items = 10
     max_items = 50
 

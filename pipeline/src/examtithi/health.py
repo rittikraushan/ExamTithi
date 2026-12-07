@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 
 from examtithi.db import DatabaseError, connect_with_retry, load_env
+from examtithi.sources.registry import get_source
 
 DEFAULT_ZERO_STREAK = 3
 DEFAULT_FAILURE_STREAK = 3
@@ -154,10 +155,18 @@ def evaluate_source_health(
     return alerts
 
 
+def _effective_fetch_mode(source_key: str, db_fetch_mode: str | None) -> str | None:
+    try:
+        return get_source(source_key).fetch_mode
+    except KeyError:
+        return db_fetch_mode
+
+
 def check_all_sources_health(
     database_url: str | None = None,
     *,
     now: datetime | None = None,
+    fetch_mode: str | None = "gh_actions",
     zero_streak_limit: int = DEFAULT_ZERO_STREAK,
     failure_streak_limit: int = DEFAULT_FAILURE_STREAK,
     max_error_rate: float = DEFAULT_MAX_ERROR_RATE,
@@ -172,13 +181,18 @@ def check_all_sources_health(
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT id, source_key, min_expected_items
+                SELECT id, source_key, min_expected_items, fetch_mode
                 FROM sources
                 WHERE is_active = TRUE
                 ORDER BY source_key
                 """
             )
-            sources = cur.fetchall()
+            sources = [
+                (int(sid), str(skey), int(min_exp))
+                for sid, skey, min_exp, db_mode in cur.fetchall()
+                if fetch_mode is None
+                or _effective_fetch_mode(str(skey), db_mode) == fetch_mode
+            ]
             sources_checked = len(sources)
 
             for source_id, source_key, min_expected in sources:
@@ -308,6 +322,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Exit with code 2 if any critical health alert is active.",
     )
+    parser.add_argument(
+        "--all-modes",
+        action="store_true",
+        help="Evaluate active sources across all fetch modes instead of gh_actions only.",
+    )
     return parser
 
 
@@ -316,7 +335,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        report, alerts = check_all_sources_health()
+        report, alerts = check_all_sources_health(
+            fetch_mode=None if args.all_modes else "gh_actions",
+        )
     except DatabaseError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

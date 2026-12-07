@@ -126,13 +126,18 @@ def test_execute_all_sources_continues_when_one_source_fails(
 
     from examtithi.sources.registry import list_sources
 
-    expected_total = len(list_sources())
+    expected_sources = [s for s in list_sources() if s.fetch_mode == "gh_actions"]
+    expected_total = len(expected_sources)
+    assert expected_total >= 11
     monkeypatch.setattr("examtithi.run.execute_source_run", fake_run)
     fetcher = PoliteFetcher(per_domain_delay=0.0)
     summary = execute_all_sources(dry_run=True, fetcher=fetcher)
     assert summary["total_sources"] == expected_total
     assert summary["succeeded"] == expected_total - 1
     assert summary["failed"] == 1
+    executed_keys = {r["source_key"] for r in summary["results"]}
+    assert "hpsc_notices" not in executed_keys
+    assert "rpsc_news" not in executed_keys
 
 
 def test_scheduled_workflow_contains_utc_cron_and_concurrency() -> None:
@@ -148,3 +153,51 @@ def test_scheduled_workflow_contains_utc_cron_and_concurrency() -> None:
     assert "cancel-in-progress: false" in content
     assert "python -m examtithi.run --all" in content
     assert "python -m examtithi.health --notify" in content
+
+
+def test_check_all_sources_health_filters_self_hosted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import contextmanager
+
+    from examtithi.health import check_all_sources_health
+
+    now = datetime.now(UTC)
+
+    class FakeCursor:
+        def __init__(self) -> None:
+            self._rows: list[tuple[object, ...]] = []
+
+        def __enter__(self) -> FakeCursor:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def execute(self, sql: str, params: tuple[object, ...] | None = None) -> None:
+            if "FROM sources" in sql:
+                self._rows = [
+                    (1, "bpsc_notices", 5, "gh_actions"),
+                    (2, "hpsc_notices", 10, "gh_actions"),  # stale DB mode, code says self_hosted
+                    (3, "rpsc_news", 10, "self_hosted"),
+                ]
+            elif "FROM scraper_runs" in sql:
+                assert params == (1,)
+                self._rows = [("success", 10, 0, 200, now - timedelta(hours=1))]
+
+        def fetchall(self) -> list[tuple[object, ...]]:
+            return self._rows
+
+    class FakeConn:
+        def cursor(self) -> FakeCursor:
+            return FakeCursor()
+
+    @contextmanager
+    def fake_connect(database_url: str | None = None, *, for_migrations: bool = False):
+        yield FakeConn()
+
+    monkeypatch.setattr("examtithi.health.connect_with_retry", fake_connect)
+    report, alerts = check_all_sources_health("postgres://unused", now=now)
+    assert report["sources_checked"] == 1
+    assert report["healthy"] is True
+    assert alerts == []

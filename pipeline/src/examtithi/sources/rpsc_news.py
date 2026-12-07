@@ -20,6 +20,7 @@ class RpscNewsSource(Source):
     official_url = "https://rpsc.rajasthan.gov.in/news"
     allowed_domain = "rpsc.rajasthan.gov.in"
     page_type = "html_list"
+    fetch_mode = "self_hosted"
     min_expected_items = 10
     max_items = 25
 
